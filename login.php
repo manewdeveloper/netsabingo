@@ -148,27 +148,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NetSa Bingo - Login</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        /* CSS Variables */
+        /* CSS Variables - Ethiopian Flag Colors */
         :root {
-            --bg-primary: #0f172a;
-            --bg-secondary: #1e293b;
-            --bg-card: rgba(30, 41, 59, 0.95);
+            --primary-green: #00572d;
+            --button-green: #1f9345;
+            --accent-yellow: #f3c300;
+            --accent-red: #e74c3c;
+            --light-background: #f8fafc;
+            --white: #ffffff;
+            --dark-text: #1a202c;
+            --light-text: #718096;
+            --border-color: #e2e8f0;
+            --success: #48bb78;
+            --warning: #ed8936;
+            --error: #f56565;
+            --info: #4299e1;
+            
+            /* Dark theme colors */
+            --bg-primary: #0a1628;
+            --bg-secondary: #1a4a6b;
+            --bg-card: #1e3a5f;
             --text-primary: #ffffff;
-            --text-secondary: #94a3b8;
-            --accent-green: #10b981;
-            --accent-red: #ef4444;
-            --accent-gold: #f59e0b;
-            --accent-blue: #3b82f6;
-            --accent-purple: #8b5cf6;
-            --border-color: rgba(255, 255, 255, 0.1);
-            --wave-primary: #1e3a8a;
-            --wave-secondary: #3b82f6;
-            --wave-tertiary: #60a5fa;
-            --gradient-primary: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
-            --gradient-secondary: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);
+            --text-secondary: #e0e0e0;
+            --text-muted: #a0aec0;
+            
+            /* Enhanced colors */
+            --gradient-primary: linear-gradient(135deg, #00572d 0%, #1f9345 50%, #22c55e 100%);
+            --gradient-secondary: linear-gradient(135deg, #f3c300 0%, #fbbf24 50%, #f59e0b 100%);
+            --gradient-card: linear-gradient(145deg, #1a4a6b 0%, #1e3a5f 100%);
+            
+            /* Shadows */
+            --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.1);
+            --shadow-xl: 0 20px 40px rgba(0, 0, 0, 0.15);
+            
+            /* Spacing */
+            --spacing-xs: 4px;
+            --spacing-sm: 8px;
+            --spacing-md: 16px;
+            --spacing-lg: 24px;
+            --spacing-xl: 32px;
+            --spacing-2xl: 48px;
+            
+            /* Border radius */
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-xl: 20px;
         }
 
         /* Reset and Base Styles */
@@ -180,247 +208,166 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         body {
             font-family: 'Inter', sans-serif;
-            background: var(--bg-primary);
+            background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
             color: var(--text-primary);
             line-height: 1.6;
             min-height: 100vh;
-            overflow-x: hidden;
-            position: relative;
-        }
-
-        /* Wave Background */
-        .wave-background {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            background: var(--bg-primary);
-            overflow: hidden;
-        }
-
-        /* NetSaBingo Letter Background */
-        .netsabingo-text {
-            position: absolute;
-            top: 15%;
-            left: 50%;
-            transform: translateX(-50%);
-            font-family: 'Poppins', sans-serif;
-            font-size: clamp(60px, 8vw, 120px);
-            font-weight: 900;
-            color: rgba(221, 19, 4, 0.03);
-            letter-spacing: -2px;
-            text-align: center;
-            pointer-events: none;
-            z-index: 1;
-            white-space: nowrap;
-        }
-
-        .wave {
-            position: absolute;
-            width: 200%;
-            height: 100%;
-            top: 0;
-            left: 0;
-        }
-
-        .wave-1 {
-            background: linear-gradient(135deg, var(--wave-primary) 0%, var(--wave-secondary) 50%, var(--wave-tertiary) 100%);
-            clip-path: polygon(
-                0 55%,
-                10% 52%,
-                20% 48%,
-                30% 45%,
-                40% 43%,
-                50% 42%,
-                60% 43%,
-                70% 45%,
-                80% 48%,
-                90% 52%,
-                100% 55%,
-                100% 100%,
-                0 100%
-            );
-            opacity: 0.8;
-        }
-
-        .wave-2 {
-            background: linear-gradient(135deg, var(--wave-secondary) 0%, var(--wave-tertiary) 50%, var(--accent-blue) 100%);
-            clip-path: polygon(
-                0 65%,
-                15% 62%,
-                25% 58%,
-                35% 55%,
-                45% 53%,
-                55% 52%,
-                65% 53%,
-                75% 55%,
-                85% 58%,
-                95% 62%,
-                100% 65%,
-                100% 100%,
-                0 100%
-            );
-            opacity: 0.6;
-        }
-
-        .wave-3 {
-            background: linear-gradient(135deg, var(--accent-purple) 0%, var(--accent-blue) 50%, var(--accent-green) 100%);
-            clip-path: polygon(
-                0 75%,
-                12% 72%,
-                24% 68%,
-                36% 65%,
-                48% 63%,
-                60% 62%,
-                72% 63%,
-                84% 65%,
-                96% 68%,
-                100% 70%,
-                100% 100%,
-                0 100%
-            );
-            opacity: 0.4;
-        }
-
-        .wave-4 {
-            background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-green) 50%, var(--wave-primary) 100%);
-            clip-path: polygon(
-                0 85%,
-                10% 82%,
-                20% 78%,
-                30% 75%,
-                40% 73%,
-                50% 72%,
-                60% 73%,
-                70% 75%,
-                80% 78%,
-                90% 82%,
-                100% 85%,
-                100% 100%,
-                0 100%
-            );
-            opacity: 0.3;
-        }
-
-        /* Login Container */
-        .login-container {
-            position: absolute;
-            top: 158px;
-            left: 32px;
-            width: 337px;
-            height: 596px;
-            display: flex;
-            align-items: flex-start;
-            justify-content: center;
-        }
-
-        /* Login Card */
-        .login-card {
-            background: transparent;
-            backdrop-filter: none;
-            border: none;
-            border-radius: 0;
-            padding: 0;
-            width: 100%;
-            max-width: 100%;
-            box-shadow: none;
-            position: relative;
-            overflow: visible;
-        }
-
-        .login-card::before {
-            display: none;
-        }
-
-        /* Logo Section */
-        .logo-section {
-            text-align: center;
-            margin-bottom: 40px;
-        }
-
-        .logo {
-            width: 100px;
-            height: 100px;
-            background: var(--gradient-primary);
-            border-radius: 24px;
             display: flex;
             align-items: center;
             justify-content: center;
-            margin: 0 auto 20px;
-            font-size: 48px;
-            color: white;
-            font-weight: 800;
-            box-shadow: 0 10px 30px rgba(59, 130, 246, 0.3);
-            position: relative;
+            padding: var(--spacing-md);
         }
 
-        .logo::after {
+        /* Main Container */
+        .auth-container {
+            width: 100%;
+            max-width: 1200px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background: var(--bg-card);
+            border-radius: var(--radius-xl);
+            overflow: hidden;
+            box-shadow: var(--shadow-xl);
+            min-height: 600px;
+        }
+
+        /* Left Panel - Branding */
+        .brand-panel {
+            background: var(--gradient-primary);
+            padding: var(--spacing-2xl);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .brand-panel::before {
             content: '';
             position: absolute;
-            top: -2px;
-            left: -2px;
-            right: -2px;
-            bottom: -2px;
-            background: var(--gradient-secondary);
-            border-radius: 24px;
-            z-index: -1;
-            opacity: 0.7;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
+            pointer-events: none;
         }
 
-        .logo h1 {
+        .brand-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        .brand-logo {
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: var(--radius-lg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto var(--spacing-lg);
+            font-size: 60px;
+            color: white;
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .brand-title {
             font-family: 'Poppins', sans-serif;
-            font-size: 42px;
-            font-weight: 800;
-            background: var(--gradient-primary);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            margin-bottom: 8px;
-            letter-spacing: -0.5px;
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: white;
+            margin-bottom: var(--spacing-md);
+            line-height: 1.2;
         }
 
-        .logo p {
-            color: var(--text-secondary);
+        .brand-subtitle {
+            font-size: 1.1rem;
+            color: rgba(255, 255, 255, 0.9);
+            margin-bottom: var(--spacing-lg);
+            font-weight: 400;
+        }
+
+        .brand-features {
+            display: flex;
+            flex-direction: column;
+            gap: var(--spacing-md);
+            margin-top: var(--spacing-lg);
+        }
+
+        .feature-item {
+            display: flex;
+            align-items: center;
+            gap: var(--spacing-md);
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 0.95rem;
+        }
+
+        .feature-icon {
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             font-size: 18px;
-            font-weight: 500;
-            margin-bottom: 4px;
         }
 
-        .logo .tagline {
-            color: var(--accent-gold);
-            font-size: 14px;
+        /* Right Panel - Forms */
+        .form-panel {
+            padding: var(--spacing-2xl);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .form-header {
+            text-align: center;
+            margin-bottom: var(--spacing-xl);
+        }
+
+        .form-title {
+            font-family: 'Poppins', sans-serif;
+            font-size: 1.8rem;
             font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 2px;
+            color: var(--text-primary);
+            margin-bottom: var(--spacing-sm);
+        }
+
+        .form-subtitle {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
         }
 
         /* Tab Navigation */
         .tab-nav {
             display: flex;
             background: var(--bg-secondary);
-            border-radius: 12px;
-            padding: 4px;
-            margin-bottom: 32px;
+            border-radius: var(--radius-md);
+            padding: var(--spacing-xs);
+            margin-bottom: var(--spacing-xl);
         }
 
         .tab-btn {
             flex: 1;
-            padding: 14px;
+            padding: var(--spacing-md);
             border: none;
             background: transparent;
             color: var(--text-secondary);
-            font-weight: 600;
-            border-radius: 10px;
+            font-weight: 500;
+            border-radius: var(--radius-sm);
             cursor: pointer;
-            font-size: 15px;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
         }
 
         .tab-btn.active {
             background: var(--gradient-primary);
             color: white;
-            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
         }
 
         .tab-btn:hover:not(.active) {
@@ -429,61 +376,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
 
         /* Form Styles */
+        .form-tab {
+            display: none;
+        }
+
+        .form-tab.active {
+            display: block;
+        }
+
         .form-group {
-            margin-bottom: 24px;
+            margin-bottom: var(--spacing-lg);
         }
 
         .form-label {
             display: block;
-            margin-bottom: 8px;
+            margin-bottom: var(--spacing-sm);
             color: var(--text-secondary);
             font-weight: 500;
-            font-size: 14px;
+            font-size: 0.9rem;
         }
 
         .form-input {
             width: 100%;
-            padding: 16px 18px;
+            padding: var(--spacing-md);
             background: var(--bg-secondary);
             border: 2px solid var(--border-color);
-            border-radius: 14px;
+            border-radius: var(--radius-md);
             color: var(--text-primary);
-            font-size: 16px;
+            font-size: 1rem;
+            transition: border-color 0.3s ease;
         }
 
         .form-input:focus {
             outline: none;
-            border-color: var(--accent-blue);
-            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+            border-color: var(--button-green);
         }
 
         .form-input::placeholder {
-            color: var(--text-secondary);
-            opacity: 0.6;
+            color: var(--text-muted);
         }
 
         /* Button Styles */
         .btn {
             width: 100%;
-            padding: 18px;
+            padding: var(--spacing-md);
             border: none;
-            border-radius: 14px;
+            border-radius: var(--radius-md);
             font-weight: 600;
-            font-size: 16px;
+            font-size: 1rem;
             cursor: pointer;
-            position: relative;
-            overflow: hidden;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--spacing-sm);
         }
 
         .btn-primary {
             background: var(--gradient-primary);
             color: white;
-            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.3);
         }
 
         .btn-primary:hover {
-            box-shadow: 0 8px 25px rgba(59, 130, 246, 0.4);
-            transform: translateY(-1px);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(31, 147, 69, 0.3);
         }
 
         .btn-secondary {
@@ -494,292 +450,225 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         .btn-secondary:hover {
             background: var(--bg-primary);
-            border-color: var(--accent-blue);
+            border-color: var(--button-green);
         }
 
         /* Alert Styles */
         .alert {
-            padding: 16px;
-            border-radius: 12px;
-            margin-bottom: 24px;
-            font-size: 14px;
+            padding: var(--spacing-md);
+            border-radius: var(--radius-md);
+            margin-bottom: var(--spacing-lg);
+            font-size: 0.9rem;
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: var(--spacing-sm);
         }
 
         .alert-error {
-            background: rgba(239, 68, 68, 0.1);
-            border: 1px solid rgba(239, 68, 68, 0.2);
+            background: rgba(231, 76, 60, 0.1);
+            border: 1px solid rgba(231, 76, 60, 0.2);
             color: var(--accent-red);
         }
 
         .alert-success {
-            background: rgba(34, 197, 94, 0.1);
-            border: 1px solid rgba(34, 197, 94, 0.2);
-            color: var(--accent-green);
+            background: rgba(72, 187, 120, 0.1);
+            border: 1px solid rgba(72, 187, 120, 0.2);
+            color: var(--success);
         }
 
-        /* Divider */
-        .divider {
+        /* OTP Verification Styles */
+        .otp-header {
             text-align: center;
-            margin: 24px 0;
-            position: relative;
+            margin-bottom: var(--spacing-xl);
         }
 
-        .divider::before {
-            content: '';
-            position: absolute;
-            top: 50%;
-            left: 0;
-            right: 0;
-            height: 1px;
-            background: var(--border-color);
+        .otp-icon {
+            width: 80px;
+            height: 80px;
+            background: var(--gradient-secondary);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto var(--spacing-md);
+            font-size: 36px;
+            color: white;
         }
 
-        .divider span {
-            background: var(--bg-card);
-            padding: 0 16px;
-            color: var(--text-secondary);
-            font-size: 14px;
-            position: relative;
+        .otp-input {
+            text-align: center;
+            font-size: 1.5rem;
+            letter-spacing: 8px;
+            font-weight: 600;
+        }
+
+        .otp-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--spacing-md);
+            margin-bottom: var(--spacing-lg);
         }
 
         /* Footer Links */
-        .footer-links {
+        .form-footer {
             text-align: center;
-            margin-top: 32px;
-            padding-top: 24px;
+            margin-top: var(--spacing-xl);
+            padding-top: var(--spacing-lg);
             border-top: 1px solid var(--border-color);
         }
 
-        .footer-links a {
+        .form-footer a {
             color: var(--text-secondary);
             text-decoration: none;
-            font-size: 15px;
+            font-size: 0.9rem;
             font-weight: 500;
+            transition: color 0.3s ease;
         }
 
-        .footer-links a:hover {
-            color: var(--accent-blue);
+        .form-footer a:hover {
+            color: var(--button-green);
         }
 
-        /* Form Tabs */
-        .form-tab {
-            display: none;
-        }
-
-        .form-tab.active {
-            display: block;
+        /* Help Text */
+        .help-text {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: var(--spacing-xs);
         }
 
         /* Responsive Design */
-        @media (max-width: 1200px) {
-            .netsabingo-text {
-                font-size: clamp(50px, 6vw, 100px);
-                top: 12%;
+        @media (max-width: 968px) {
+            .auth-container {
+                grid-template-columns: 1fr;
+                max-width: 500px;
             }
-            
-            .wave-1, .wave-2, .wave-3, .wave-4 {
-                width: 250%;
-            }
-            
-            .login-container {
-                position: absolute;
-                top: 158px;
-                left: 32px;
-                width: 337px;
-                height: 596px;
-            }
-        }
 
-        @media (max-width: 768px) {
-            .netsabingo-text {
-                font-size: clamp(40px, 5vw, 80px);
-                top: 10%;
-                letter-spacing: -1px;
+            .brand-panel {
+                padding: var(--spacing-xl);
+                min-height: 200px;
             }
-            
-            .wave-1, .wave-2, .wave-3, .wave-4 {
-                width: 300%;
+
+            .brand-logo {
+                width: 80px;
+                height: 80px;
+                font-size: 40px;
             }
-            
-            .login-container {
-                position: absolute;
-                top: 158px;
-                left: 32px;
-                width: 337px;
-                height: 596px;
+
+            .brand-title {
+                font-size: 2rem;
             }
-            
-            .wave-1 {
-                clip-path: polygon(
-                    0 50%,
-                    8% 47%,
-                    16% 44%,
-                    24% 42%,
-                    32% 40%,
-                    40% 39%,
-                    48% 40%,
-                    56% 42%,
-                    64% 44%,
-                    72% 47%,
-                    80% 50%,
-                    100% 55%,
-                    100% 100%,
-                    0 100%
-                );
+
+            .brand-features {
+                display: none;
             }
-            
-            .wave-2 {
-                clip-path: polygon(
-                    0 60%,
-                    10% 57%,
-                    20% 54%,
-                    30% 52%,
-                    40% 50%,
-                    50% 49%,
-                    60% 50%,
-                    70% 52%,
-                    80% 54%,
-                    90% 57%,
-                    100% 60%,
-                    100% 100%,
-                    0 100%
-                );
-            }
-            
-            .wave-3 {
-                clip-path: polygon(
-                    0 70%,
-                    12% 67%,
-                    24% 64%,
-                    36% 62%,
-                    48% 60%,
-                    60% 59%,
-                    72% 60%,
-                    84% 62%,
-                    96% 64%,
-                    100% 67%,
-                    100% 100%,
-                    0 100%
-                );
-            }
-            
-            .wave-4 {
-                clip-path: polygon(
-                    0 80%,
-                    15% 77%,
-                    30% 74%,
-                    45% 72%,
-                    60% 70%,
-                    75% 69%,
-                    90% 70%,
-                    100% 72%,
-                    100% 100%,
-                    0 100%
-                );
+
+            .form-panel {
+                padding: var(--spacing-xl);
             }
         }
 
         @media (max-width: 480px) {
-            .netsabingo-text {
-                font-size: clamp(30px, 4vw, 60px);
-                top: 8%;
-                letter-spacing: 0;
-            }
-            
-            .wave-1, .wave-2, .wave-3, .wave-4 {
-                width: 400%;
-            }
-            
-            .login-container {
-                position: absolute;
-                top: 158px;
-                left: 32px;
-                width: 337px;
-                height: 596px;
-            }
-            
-            .login-card {
-                padding: 0;
-                margin: 0;
+            body {
+                padding: var(--spacing-sm);
             }
 
-            .logo h1 {
-                font-size: 32px;
+            .auth-container {
+                border-radius: var(--radius-lg);
             }
 
-            .logo {
-                width: 70px;
-                height: 70px;
-                font-size: 35px;
+            .brand-panel {
+                padding: var(--spacing-lg);
+            }
+
+            .brand-logo {
+                width: 60px;
+                height: 60px;
+                font-size: 30px;
+            }
+
+            .brand-title {
+                font-size: 1.5rem;
+            }
+
+            .form-panel {
+                padding: var(--spacing-lg);
+            }
+
+            .form-title {
+                font-size: 1.5rem;
+            }
+
+            .tab-btn {
+                font-size: 0.8rem;
+                padding: var(--spacing-sm);
+            }
+
+            .otp-buttons {
+                grid-template-columns: 1fr;
             }
         }
 
         @media (max-width: 360px) {
-            .netsabingo-text {
-                font-size: clamp(25px, 3.5vw, 50px);
-                top: 6%;
+            .form-panel {
+                padding: var(--spacing-md);
             }
-            
-            .login-container {
-                position: absolute;
-                top: 158px;
-                left: 32px;
-                width: 337px;
-                height: 596px;
+
+            .form-title {
+                font-size: 1.3rem;
             }
-            
-            .login-card {
-                padding: 0;
-                margin: 0;
+
+            .btn {
+                padding: var(--spacing-sm);
+                font-size: 0.9rem;
             }
-        }
-
-        /* Loading Spinner */
-        .spinner {
-            display: none;
-            width: 20px;
-            height: 20px;
-            border: 2px solid transparent;
-            border-top: 2px solid white;
-            border-radius: 50%;
-            margin: 0 auto;
-        }
-
-        .btn.loading .spinner {
-            display: block;
-        }
-
-        .btn.loading .btn-text {
-            display: none;
         }
     </style>
 </head>
 <body>
-    <!-- Wave Background -->
-    <div class="wave-background">
-        <!-- NetSaBingo Letter Background -->
-        <div class="netsabingo-text">NetSaBingo</div>
-        
-        <!-- Wave Layers -->
-        <div class="wave wave-1"></div>
-        <div class="wave wave-2"></div>
-        <div class="wave wave-3"></div>
-        <div class="wave wave-4"></div>
-    </div>
-
-    <div class="login-container">
-        <div class="login-card">
-            <!-- Logo Section -->
-            <div class="logo-section">
-                <div class="logo">
+    <div class="auth-container">
+        <!-- Left Panel - Branding -->
+        <div class="brand-panel">
+            <div class="brand-content">
+                <div class="brand-logo">
                     <i class="fas fa-dice"></i>
                 </div>
-                <h1>NetSa Bingo</h1>
-                <p>Your Ultimate Gaming Experience</p>
-                <div class="tagline">Play • Win • Enjoy</div>
+                <h1 class="brand-title">NetSa Bingo</h1>
+                <p class="brand-subtitle">Your Ultimate Gaming Experience</p>
+                
+                <div class="brand-features">
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <i class="fas fa-trophy"></i>
+                        </div>
+                        <span>Exciting Bingo Games</span>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <i class="fas fa-coins"></i>
+                        </div>
+                        <span>Real Money Prizes</span>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <i class="fas fa-shield-alt"></i>
+                        </div>
+                        <span>Secure & Fair Gaming</span>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <span>Join Thousands of Players</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel - Forms -->
+        <div class="form-panel">
+            <div class="form-header">
+                <h2 class="form-title">Welcome Back</h2>
+                <p class="form-subtitle">Sign in to your account to continue playing</p>
             </div>
 
             <!-- Tab Navigation -->
@@ -791,7 +680,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     <i class="fas fa-user-plus"></i> Register
                 </button>
                 <button class="tab-btn" onclick="switchTab('otp')" id="otpTabBtn" style="display: none;">
-                    <i class="fas fa-mobile-alt"></i> Verify OTP
+                    <i class="fas fa-mobile-alt"></i> Verify
                 </button>
             </div>
 
@@ -829,10 +718,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 </div>
 
                 <button type="submit" class="btn btn-primary">
-                    <span class="btn-text">
-                        <i class="fas fa-sign-in-alt"></i> Login to Your Account
-                    </span>
-                    <div class="spinner"></div>
+                    <i class="fas fa-sign-in-alt"></i>
+                    Login to Your Account
                 </button>
             </form>
 
@@ -853,10 +740,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         <i class="fas fa-mobile-alt"></i> Phone Number
                     </label>
                     <input type="tel" id="reg_phone" name="reg_phone" class="form-input" 
-                           placeholder="09XXXXXXXX (Ethiopian number)" pattern="09[0-9]{8,9}" required>
-                    <small style="color: var(--text-secondary); font-size: 12px; margin-top: 4px; display: block;">
-                        Enter your Ethiopian phone number (e.g., 0912345678)
-                    </small>
+                           placeholder="09XXXXXXXX" pattern="09[0-9]{8,9}" required>
+                    <p class="help-text">Enter your Ethiopian phone number (e.g., 0912345678)</p>
                 </div>
 
                 <div class="form-group">
@@ -876,10 +761,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 </div>
 
                 <button type="submit" class="btn btn-primary">
-                    <span class="btn-text">
-                        <i class="fas fa-mobile-alt"></i> Send OTP & Register
-                    </span>
-                    <div class="spinner"></div>
+                    <i class="fas fa-mobile-alt"></i>
+                    Send OTP & Register
                 </button>
             </form>
 
@@ -887,10 +770,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             <form id="otpForm" class="form-tab" method="POST">
                 <input type="hidden" name="action" value="verify_otp">
                 
-                <div style="text-align: center; margin-bottom: 24px;">
-                    <i class="fas fa-mobile-alt" style="font-size: 48px; color: var(--accent-blue); margin-bottom: 12px;"></i>
-                    <h3 style="color: var(--text-primary); margin-bottom: 8px;">Verify Your Phone</h3>
-                    <p style="color: var(--text-secondary); font-size: 14px;">
+                <div class="otp-header">
+                    <div class="otp-icon">
+                        <i class="fas fa-mobile-alt"></i>
+                    </div>
+                    <h3 style="color: var(--text-primary); margin-bottom: var(--spacing-sm);">Verify Your Phone</h3>
+                    <p style="color: var(--text-secondary); font-size: 0.9rem;">
                         Enter the 6-digit OTP sent to your phone
                     </p>
                 </div>
@@ -899,38 +784,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     <label class="form-label" for="otp_code">
                         <i class="fas fa-key"></i> OTP Code
                     </label>
-                    <input type="text" id="otp_code" name="otp_code" class="form-input" 
-                           placeholder="Enter 6-digit OTP" pattern="[0-9]{6}" maxlength="6" required
-                           style="text-align: center; font-size: 24px; letter-spacing: 8px; font-weight: bold;">
-                    <small style="color: var(--text-secondary); font-size: 12px; margin-top: 4px; display: block;">
-                        OTP expires in 5 minutes
-                    </small>
+                    <input type="text" id="otp_code" name="otp_code" class="form-input otp-input" 
+                           placeholder="000000" pattern="[0-9]{6}" maxlength="6" required>
+                    <p class="help-text">OTP expires in 5 minutes</p>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;">
+                <div class="otp-buttons">
                     <button type="submit" class="btn btn-primary">
-                        <span class="btn-text">
-                            <i class="fas fa-check"></i> Verify
-                        </span>
-                        <div class="spinner"></div>
+                        <i class="fas fa-check"></i>
+                        Verify
                     </button>
                     
                     <button type="button" class="btn btn-secondary" onclick="resendOTP()">
-                        <span class="btn-text">
-                            <i class="fas fa-redo"></i> Resend
-                        </span>
+                        <i class="fas fa-redo"></i>
+                        Resend
                     </button>
                 </div>
 
                 <div style="text-align: center;">
-                    <button type="button" class="btn btn-secondary" onclick="switchTab('register')" style="width: auto; padding: 12px 24px;">
+                    <button type="button" class="btn btn-secondary" onclick="switchTab('register')" style="width: auto; padding: var(--spacing-sm) var(--spacing-lg);">
                         <i class="fas fa-arrow-left"></i> Back to Register
                     </button>
                 </div>
             </form>
 
             <!-- Footer Links -->
-            <div class="footer-links">
+            <div class="form-footer">
                 <a href="index.php">
                     <i class="fas fa-home"></i> Back to Home
                 </a>
@@ -959,6 +838,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     btn.classList.add('active');
                 }
             });
+
+            // Update form header
+            const formTitle = document.querySelector('.form-title');
+            const formSubtitle = document.querySelector('.form-subtitle');
+            
+            if (tabName === 'login') {
+                formTitle.textContent = 'Welcome Back';
+                formSubtitle.textContent = 'Sign in to your account to continue playing';
+            } else if (tabName === 'register') {
+                formTitle.textContent = 'Create Account';
+                formSubtitle.textContent = 'Join NetSa Bingo and start winning today';
+            } else if (tabName === 'otp') {
+                formTitle.textContent = 'Verify Phone';
+                formSubtitle.textContent = 'Complete your registration with OTP verification';
+            }
         }
 
         // Show OTP tab
@@ -978,9 +872,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         // Auto-format phone number input
         document.getElementById('reg_phone')?.addEventListener('input', function(e) {
-            let value = e.target.value.replace(/[^0-9]/g, '');
-            if (value.length > 0 && !value.startsWith('0')) {
-                value = '0' + value;
+            let value = e.target.value.replace(/\D/g, '');
+            if (value.length > 0 && !value.startsWith('09')) {
+                value = '09' + value.substring(2);
             }
             if (value.length > 10) {
                 value = value.substring(0, 10);

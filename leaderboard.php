@@ -1,216 +1,306 @@
 <?php
-/**
- * NetSa Bingo - Leaderboard Page
- * 
- * Displays top players rankings and statistics
- */
-
-// Include database configuration
 require_once 'config/database.php';
+require_once 'config/maintenance_check.php';
+require_once 'config/game_functions.php';
 
-// Get current user if logged in
+// Get current user data
 $currentUser = getCurrentUser();
-$userWallet = $currentUser ? getUserWallet($currentUser['id']) : null;
+$userWallet = null;
+$balance = 0.00;
+if ($currentUser) {
+    $userWallet = getUserWallet($currentUser['id']);
+    $balance = $userWallet ? $userWallet['balance'] : 0.00;
+}
 
-// Get leaderboard data
-function getLeaderboard(string $period = 'all', int $limit = 50, int $offset = 0): array {
-    global $conn;
+// Function to get leaderboard data from database
+function getLeaderboardData($limit = 10, $timeframe = 'alltime') {
+    $conn = getPDOConnection();
     
     try {
-        $whereClause = "";
-        $orderBy = "total_winnings DESC";
+        $whereClause = '';
+        $orderBy = 'total_wins DESC, total_earnings DESC';
         
-        if ($period === 'today') {
-            $whereClause = "WHERE DATE(bg.created_at) = CURDATE()";
-        } elseif ($period === 'week') {
-            $whereClause = "WHERE bg.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
-        } elseif ($period === 'month') {
-            $whereClause = "WHERE bg.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)";
+        if ($timeframe === 'weekly') {
+            $whereClause = "WHERE g.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
+            $orderBy = 'weekly_wins DESC, weekly_earnings DESC';
         }
         
-        $stmt = $conn->prepare("
+        $sql = "
             SELECT 
                 u.id,
                 u.username,
-                u.avatar,
-                COUNT(DISTINCT bg.id) as total_games,
-                SUM(CASE WHEN bg.winner_id = u.id THEN 1 ELSE 0 END) as total_wins,
-                SUM(CASE WHEN bg.winner_id = u.id THEN bg.pot_amount ELSE 0 END) as total_winnings,
-                SUM(CASE WHEN bg.winner_id = u.id THEN 1 ELSE 0 END) / COUNT(DISTINCT bg.id) * 100 as win_rate,
-                MAX(bg.created_at) as last_game,
-                u.created_at as member_since
+                u.last_active,
+                COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN 1 ELSE 0 END), 0) as total_wins,
+                COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN g.prize_amount ELSE 0 END), 0) as total_earnings,
+                COUNT(g.id) as games_played,
+                CASE 
+                    WHEN COUNT(g.id) > 0 THEN 
+                        ROUND((SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN 1 ELSE 0 END) / COUNT(g.id)) * 100, 1)
+                    ELSE 0 
+                END as win_rate,
+                (
+                    SELECT COUNT(*) FROM game_streaks gs 
+                    WHERE gs.user_id = u.id AND gs.is_active = 1
+                ) as current_streak,
+                CASE 
+                    WHEN u.last_active >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) THEN 'online'
+                    ELSE 'offline'
+                END as status,
+                COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id AND g.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END), 0) as weekly_wins,
+                COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id AND g.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN g.prize_amount ELSE 0 END), 0) as weekly_earnings
             FROM users u
-            LEFT JOIN bingo_games bg ON u.id = bg.user_id AND bg.status = 'completed'
+            LEFT JOIN games g ON u.id = g.player_id
             $whereClause
-            GROUP BY u.id, u.username, u.avatar, u.created_at
-            HAVING total_games > 0
+            GROUP BY u.id, u.username, u.last_active
+            HAVING games_played > 0
             ORDER BY $orderBy
-            LIMIT ? OFFSET ?
-        ");
-        $stmt->bind_param("ii", $limit, $offset);
-        $stmt->execute();
-        $result = $stmt->get_result();
+            LIMIT :limit
+        ";
         
+        $stmt = $conn->prepare($sql);
+        $stmt->bindParam(':limit', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        
+        $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        
+        // Add rank and avatar
         $leaderboard = [];
-        $rank = $offset + 1;
-        while ($row = $result->fetch_assoc()) {
-            $row['rank'] = $rank++;
-            $row['win_rate'] = round($row['win_rate'], 1);
-            $leaderboard[] = $row;
+        foreach ($results as $index => $row) {
+            $leaderboard[] = [
+                'rank' => $index + 1,
+                'username' => htmlspecialchars($row['username']),
+                'avatar' => strtoupper(substr($row['username'], 0, 2)),
+                'total_wins' => (int)$row['total_wins'],
+                'total_earnings' => (float)$row['total_earnings'],
+                'win_rate' => (float)$row['win_rate'],
+                'games_played' => (int)$row['games_played'],
+                'streak' => (int)$row['current_streak'],
+                'status' => $row['status'],
+                'weekly_wins' => (int)$row['weekly_wins'],
+                'weekly_earnings' => (float)$row['weekly_earnings']
+            ];
         }
         
         return $leaderboard;
         
-    } catch (Exception $e) {
-        error_log("Get leaderboard error: " . $e->getMessage());
+    } catch (PDOException $e) {
+        error_log("Error fetching leaderboard data: " . $e->getMessage());
         return [];
     }
 }
 
-// Get user's rank
-function getUserRank(int $userId, string $period = 'all'): int {
-    global $conn;
+// Function to get user's rank and stats
+function getUserRankAndStats($userId) {
+    $conn = getPDOConnection();
     
     try {
-        $whereClause = "";
-        if ($period === 'today') {
-            $whereClause = "WHERE DATE(bg.created_at) = CURDATE()";
-        } elseif ($period === 'week') {
-            $whereClause = "WHERE bg.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
-        } elseif ($period === 'month') {
-            $whereClause = "WHERE bg.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)";
+        // Get user's overall stats
+        $sql = "
+            SELECT 
+                u.id,
+                u.username,
+                COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN 1 ELSE 0 END), 0) as total_wins,
+                COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN g.prize_amount ELSE 0 END), 0) as total_earnings,
+                COUNT(g.id) as games_played,
+                CASE 
+                    WHEN COUNT(g.id) > 0 THEN 
+                        ROUND((SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN 1 ELSE 0 END) / COUNT(g.id)) * 100, 1)
+                    ELSE 0 
+                END as win_rate,
+                (
+                    SELECT COUNT(*) FROM game_streaks gs 
+                    WHERE gs.user_id = u.id AND gs.is_active = 1
+                ) as current_streak,
+                CASE 
+                    WHEN u.last_active >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) THEN 'online'
+                    ELSE 'offline'
+                END as status
+            FROM users u
+            LEFT JOIN games g ON u.id = g.player_id
+            WHERE u.id = :user_id
+            GROUP BY u.id, u.username, u.last_active
+        ";
+        
+        $stmt = $conn->prepare($sql);
+        $stmt->bindParam(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        
+        $userStats = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if (!$userStats || $userStats['games_played'] == 0) {
+            return null;
         }
         
-        $stmt = $conn->prepare("
-            SELECT user_rank FROM (
+        // Get user's rank
+        $rankSql = "
+            SELECT COUNT(*) + 1 as rank
+            FROM (
                 SELECT 
                     u.id,
-                    RANK() OVER (ORDER BY SUM(CASE WHEN bg.winner_id = u.id THEN bg.pot_amount ELSE 0 END) DESC) as user_rank
+                    COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN 1 ELSE 0 END), 0) as total_wins,
+                    COALESCE(SUM(CASE WHEN g.status = 'completed' AND g.winner_id = u.id THEN g.prize_amount ELSE 0 END), 0) as total_earnings
                 FROM users u
-                LEFT JOIN bingo_games bg ON u.id = bg.user_id AND bg.status = 'completed'
-                $whereClause
+                LEFT JOIN games g ON u.id = g.player_id
                 GROUP BY u.id
-                HAVING COUNT(DISTINCT bg.id) > 0
-            ) ranked_users WHERE id = ?
-        ");
-        $stmt->bind_param("i", $userId);
-        $stmt->execute();
-        $result = $stmt->get_result();
+                HAVING COUNT(g.id) > 0
+                ORDER BY total_wins DESC, total_earnings DESC
+            ) ranked_users
+            WHERE (
+                total_wins > :user_wins OR 
+                (total_wins = :user_wins AND total_earnings > :user_earnings)
+            )
+        ";
         
-        $row = $result->fetch_assoc();
-        return $row ? $row['user_rank'] : 0;
+        $rankStmt = $conn->prepare($rankSql);
+        $rankStmt->bindParam(':user_wins', $userStats['total_wins'], PDO::PARAM_INT);
+        $rankStmt->bindParam(':user_earnings', $userStats['total_earnings'], PDO::PARAM_STR);
+        $rankStmt->execute();
         
-    } catch (Exception $e) {
-        error_log("Get user rank error: " . $e->getMessage());
-        return 0;
+        $rankResult = $rankStmt->fetch(PDO::FETCH_ASSOC);
+        
+        return [
+            'rank' => (int)$rankResult['rank'],
+            'username' => htmlspecialchars($userStats['username']),
+            'avatar' => strtoupper(substr($userStats['username'], 0, 2)),
+            'total_wins' => (int)$userStats['total_wins'],
+            'total_earnings' => (float)$userStats['total_earnings'],
+            'win_rate' => (float)$userStats['win_rate'],
+            'games_played' => (int)$userStats['games_played'],
+            'streak' => (int)$userStats['current_streak'],
+            'status' => $userStats['status']
+        ];
+        
+    } catch (PDOException $e) {
+        error_log("Error fetching user rank: " . $e->getMessage());
+        return null;
     }
 }
 
-// Get top achievements
-function getTopAchievements(): array {
-    global $conn;
+// Function to get user achievements
+function getUserAchievements($userId) {
+    $conn = getPDOConnection();
     
     try {
-        $stmt = $conn->prepare("
-            SELECT 
-                a.title,
-                a.description,
-                a.icon,
-                COUNT(ua.id) as earned_count
-            FROM achievements a
-            LEFT JOIN user_achievements ua ON a.id = ua.achievement_id
-            WHERE a.status = 'active'
-            GROUP BY a.id, a.title, a.description, a.icon
-            ORDER BY earned_count DESC, a.created_at ASC
-            LIMIT 5
-        ");
+        $achievements = [];
+        
+        // Check for first win
+        $firstWinSql = "SELECT COUNT(*) as count FROM games WHERE winner_id = :user_id AND status = 'completed' LIMIT 1";
+        $stmt = $conn->prepare($firstWinSql);
+        $stmt->bindParam(':user_id', $userId, PDO::PARAM_INT);
         $stmt->execute();
-        $result = $stmt->get_result();
+        $firstWin = $stmt->fetch(PDO::FETCH_ASSOC);
         
-        return $result->fetch_all(MYSQLI_ASSOC);
+        if ($firstWin['count'] > 0) {
+            $achievements[] = ['name' => 'First Win', 'icon' => 'fa-trophy', 'description' => 'Win your first game', 'earned' => true];
+        } else {
+            $achievements[] = ['name' => 'First Win', 'icon' => 'fa-trophy', 'description' => 'Win your first game', 'earned' => false];
+        }
         
-    } catch (Exception $e) {
-        error_log("Get top achievements error: " . $e->getMessage());
+        // Check for streak master (10 wins in a row)
+        $streakSql = "SELECT MAX(streak_length) as max_streak FROM game_streaks WHERE user_id = :user_id";
+        $stmt = $conn->prepare($streakSql);
+        $stmt->bindParam(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $maxStreak = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($maxStreak['max_streak'] >= 10) {
+            $achievements[] = ['name' => 'Streak Master', 'icon' => 'fa-fire', 'description' => 'Win 10 games in a row', 'earned' => true];
+        } else {
+            $achievements[] = ['name' => 'Streak Master', 'icon' => 'fa-fire', 'description' => 'Win 10 games in a row', 'earned' => false];
+        }
+        
+        // Check for big winner (over 10,000 ETB)
+        $earningsSql = "SELECT COALESCE(SUM(prize_amount), 0) as total_earnings FROM games WHERE winner_id = :user_id AND status = 'completed'";
+        $stmt = $conn->prepare($earningsSql);
+        $stmt->bindParam(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $totalEarnings = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($totalEarnings['total_earnings'] >= 10000) {
+            $achievements[] = ['name' => 'Big Winner', 'icon' => 'fa-coins', 'description' => 'Earn over 10,000 ETB', 'earned' => true];
+        } else {
+            $achievements[] = ['name' => 'Big Winner', 'icon' => 'fa-coins', 'description' => 'Earn over 10,000 ETB', 'earned' => false];
+        }
+        
+        // Check for dedicated player (100 games)
+        $gamesSql = "SELECT COUNT(*) as game_count FROM games WHERE player_id = :user_id";
+        $stmt = $conn->prepare($gamesSql);
+        $stmt->bindParam(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $gameCount = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($gameCount['game_count'] >= 100) {
+            $achievements[] = ['name' => 'Dedicated Player', 'icon' => 'fa-star', 'description' => 'Play 100 games', 'earned' => true];
+        } else {
+            $achievements[] = ['name' => 'Dedicated Player', 'icon' => 'fa-star', 'description' => 'Play 100 games', 'earned' => false];
+        }
+        
+        // Check for perfect score (100% win rate in a week)
+        $perfectWeekSql = "
+            SELECT 
+                COUNT(*) as total_games,
+                SUM(CASE WHEN winner_id = :user_id THEN 1 ELSE 0 END) as wins
+            FROM games 
+            WHERE player_id = :user_id 
+            AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+            AND status = 'completed'
+        ";
+        $stmt = $conn->prepare($perfectWeekSql);
+        $stmt->bindParam(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $weekStats = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($weekStats['total_games'] > 0 && $weekStats['wins'] == $weekStats['total_games']) {
+            $achievements[] = ['name' => 'Perfect Score', 'icon' => 'fa-crown', 'description' => 'Achieve 100% win rate in a week', 'earned' => true];
+        } else {
+            $achievements[] = ['name' => 'Perfect Score', 'icon' => 'fa-crown', 'description' => 'Achieve 100% win rate in a week', 'earned' => false];
+        }
+        
+        // Check for social player (5 referrals)
+        $referralSql = "SELECT COUNT(*) as referral_count FROM referrals WHERE referrer_id = :user_id AND status = 'completed'";
+        $stmt = $conn->prepare($referralSql);
+        $stmt->bindParam(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $referralCount = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($referralCount['referral_count'] >= 5) {
+            $achievements[] = ['name' => 'Social Player', 'icon' => 'fa-users', 'description' => 'Refer 5 friends', 'earned' => true];
+        } else {
+            $achievements[] = ['name' => 'Social Player', 'icon' => 'fa-users', 'description' => 'Refer 5 friends', 'earned' => false];
+        }
+        
+        return $achievements;
+        
+    } catch (PDOException $e) {
+        error_log("Error fetching user achievements: " . $e->getMessage());
         return [];
     }
 }
 
-// Get pagination data
-function getLeaderboardPagination(string $period = 'all', int $currentPage = 1, int $perPage = 50): array {
-    global $conn;
-    
-    try {
-        $whereClause = "";
-        if ($period === 'today') {
-            $whereClause = "WHERE DATE(bg.created_at) = CURDATE()";
-        } elseif ($period === 'week') {
-            $whereClause = "WHERE bg.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
-        } elseif ($period === 'month') {
-            $whereClause = "WHERE bg.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)";
-        }
-        
-        $stmt = $conn->prepare("
-            SELECT COUNT(*) as total FROM (
-                SELECT u.id
-                FROM users u
-                LEFT JOIN bingo_games bg ON u.id = bg.user_id AND bg.status = 'completed'
-                $whereClause
-                GROUP BY u.id
-                HAVING COUNT(DISTINCT bg.id) > 0
-            ) active_players
-        ");
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $total = $result->fetch_assoc()['total'];
-        
-        return [
-            'current_page' => $currentPage,
-            'per_page' => $perPage,
-            'total' => $total,
-            'total_pages' => ceil($total / $perPage),
-            'has_next' => $currentPage < ceil($total / $perPage),
-            'has_prev' => $currentPage > 1
-        ];
-        
-    } catch (Exception $e) {
-        error_log("Get pagination error: " . $e->getMessage());
-        return [
-            'current_page' => 1,
-            'per_page' => $perPage,
-            'total' => 0,
-            'total_pages' => 0,
-            'has_next' => false,
-            'has_prev' => false
-        ];
-    }
-}
+// Get leaderboard data
+$leaderboardData = getLeaderboardData(10, 'alltime');
+$weeklyLeaderboard = getLeaderboardData(5, 'weekly');
 
-// Get parameters from URL
-$period = $_GET['period'] ?? 'all';
-$currentPage = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
-$offset = ($currentPage - 1) * 50;
-
-// Validate period
-$validPeriods = ['all', 'today', 'week', 'month'];
-if (!in_array($period, $validPeriods)) {
-    $period = 'all';
-}
-
-// Get data
-$leaderboard = getLeaderboard($period, 50, $offset);
-$pagination = getLeaderboardPagination($period, $currentPage);
-$topAchievements = getTopAchievements();
-$userRank = $currentUser ? getUserRank($currentUser['id'], $period) : 0;
-
-// Find current user in leaderboard
-$currentUserPosition = null;
+// Get current user's rank and stats
+$userRank = null;
 if ($currentUser) {
-    foreach ($leaderboard as $index => $player) {
-        if ($player['id'] === $currentUser['id']) {
-            $currentUserPosition = $index;
-            break;
-        }
-    }
+    $userRank = getUserRankAndStats($currentUser['id']);
+}
+
+// Get user achievements (if logged in)
+$achievements = [];
+if ($currentUser) {
+    $achievements = getUserAchievements($currentUser['id']);
+} else {
+    // Show default achievements for non-logged users
+    $achievements = [
+        ['name' => 'First Win', 'icon' => 'fa-trophy', 'description' => 'Win your first game', 'earned' => false],
+        ['name' => 'Streak Master', 'icon' => 'fa-fire', 'description' => 'Win 10 games in a row', 'earned' => false],
+        ['name' => 'Big Winner', 'icon' => 'fa-coins', 'description' => 'Earn over 10,000 ETB', 'earned' => false],
+        ['name' => 'Dedicated Player', 'icon' => 'fa-star', 'description' => 'Play 100 games', 'earned' => false],
+        ['name' => 'Perfect Score', 'icon' => 'fa-crown', 'description' => 'Achieve 100% win rate in a week', 'earned' => false],
+        ['name' => 'Social Player', 'icon' => 'fa-users', 'description' => 'Refer 5 friends', 'earned' => false]
+    ];
 }
 ?>
 <!DOCTYPE html>
@@ -218,1055 +308,1582 @@ if ($currentUser) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Leaderboard - NetSa Bingo</title>
-    <meta name="description" content="View top players rankings and statistics on NetSa Bingo leaderboard. Compete with the best bingo players in Ethiopia.">
-    
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    
-    <!-- CSS -->
-    <link rel="stylesheet" href="assets/css/style.css">
-    
-    <!-- Icons -->
+    <title>NetSa Bingo - Leaderboards</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="assets/images/favicon.ico">
-</head>
-<body>
-    <!-- Header Navigation -->
-    <header class="header">
-        <nav class="navbar">
-            <div class="nav-container">
-                <!-- Logo -->
-                <div class="nav-brand">
-                    <a href="index.php" class="logo">
-                        <div class="logo-icon">
-                            <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-                                <circle cx="20" cy="20" r="18" fill="#00572d"/>
-                                <path d="M15 15 L25 15 L25 25 L15 25 Z" fill="#f3c300"/>
-                                <path d="M15 20 L25 20" fill="#e74c3c"/>
-                                <path d="M18 12 L22 12 L20 18 Z" fill="white"/>
-                                <circle cx="20" cy="8" r="2" fill="#22c55e"/>
-                            </svg>
-                        </div>
-                        <div class="logo-text">
-                            <span class="logo-main">NETSA BINGO</span>
-                        </div>
-                    </a>
-                </div>
-                
-                <!-- Navigation Menu -->
-                <div class="nav-menu">
-                    <a href="index.php" class="nav-link">Home</a>
-                    <a href="betamount.php" class="nav-link">Play</a>
-                    <a href="contact.php" class="nav-link">Contact</a>
-                    <a href="leaderboard.php" class="nav-link active">Leaderboard</a>
-                    <a href="how-to-play.php" class="nav-link">How To Play</a>
-                    <a href="referral.php" class="nav-link">Referral Income</a>
-                </div>
-                
-                <!-- Navigation Actions -->
-                <div class="nav-actions">
-                    <!-- Theme Toggle -->
-                    <div class="theme-toggle">
-                        <label class="switch">
-                            <input type="checkbox" id="themeToggle" checked>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                    
-                    <!-- Balance Button -->
-                    <?php if ($userWallet): ?>
-                        <button class="balance-btn" onclick="showWalletDetails()">
-                            <i class="fas fa-wallet"></i>
-                            <?php echo formatCurrency($userWallet['balance']); ?>
-                        </button>
-                    <?php else: ?>
-                        <button class="balance-btn" onclick="showLoginPrompt()">
-                            <i class="fas fa-wallet"></i>
-                            ETB 0.00
-                        </button>
-                    <?php endif; ?>
-                    
-                    <!-- Language Selector -->
-                    <div class="lang-dropdown">
-                        <button class="lang-btn" onclick="toggleLanguageDropdown()">
-                            <i class="fas fa-globe"></i>
-                            <span id="currentLang">ENG</span>
-                            <i class="fas fa-chevron-down"></i>
-                        </button>
-                        <div class="lang-menu" id="langMenu">
-                            <a href="#" onclick="changeLanguage('en')">English</a>
-                            <a href="#" onclick="changeLanguage('am')">አማርኛ</a>
-                            <a href="#" onclick="changeLanguage('or')">Afaan Oromoo</a>
-                        </div>
-                    </div>
-                    
-                    <!-- User Profile -->
-                    <?php if ($currentUser): ?>
-                        <div class="profile-dropdown">
-                            <button class="profile-btn" onclick="toggleProfileDropdown()">
-                                <div class="user-avatar">
-                                    <?php echo strtoupper(substr($currentUser['username'], 0, 2)); ?>
-                                </div>
-                                <span class="username"><?php echo htmlspecialchars($currentUser['username']); ?></span>
-                                <i class="fas fa-chevron-down"></i>
-                            </button>
-                            <div class="profile-menu" id="profileMenu">
-                                <a href="profile.php"><i class="fas fa-user"></i> My Profile</a>
-                                <a href="wallet.php"><i class="fas fa-wallet"></i> Wallet</a>
-                                <a href="history.php"><i class="fas fa-history"></i> Game History</a>
-                                <a href="settings.php"><i class="fas fa-cog"></i> Settings</a>
-                                <a href="logout.php"><i class="fas fa-sign-out-alt"></i> Logout</a>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <button class="login-btn" onclick="showLoginModal()">
-                            <i class="fas fa-user"></i>
-                            Login
-                        </button>
-                        <button class="register-btn" onclick="showRegisterModal()">
-                            <i class="fas fa-user-plus"></i>
-                            Register
-                        </button>
-                    <?php endif; ?>
-                    
-                    <!-- Mobile Menu Toggle -->
-                    <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
-                        <span></span>
-                        <span></span>
-                        <span></span>
-                    </button>
-                </div>
-            </div>
-        </nav>
-    </header>
-    
-    <!-- Main Content -->
-    <main class="main-content">
-        <!-- Page Header -->
-        <section class="page-header">
-            <div class="container">
-                <div class="page-header-content">
-                    <div class="breadcrumb">
-                        <a href="index.php">Home</a>
-                        <i class="fas fa-chevron-right"></i>
-                        <span>Leaderboard</span>
-                    </div>
-                    <h1 class="page-title">Leaderboard</h1>
-                    <p class="page-subtitle">Top players and rankings in NetSa Bingo</p>
-                </div>
-            </div>
-        </section>
-        
-        <!-- Period Filter -->
-        <section class="period-filter">
-            <div class="container">
-                <div class="filter-tabs">
-                    <a href="?period=all" class="filter-tab <?php echo $period === 'all' ? 'active' : ''; ?>">
-                        <i class="fas fa-trophy"></i>
-                        All Time
-                    </a>
-                    <a href="?period=month" class="filter-tab <?php echo $period === 'month' ? 'active' : ''; ?>">
-                        <i class="fas fa-calendar"></i>
-                        This Month
-                    </a>
-                    <a href="?period=week" class="filter-tab <?php echo $period === 'week' ? 'active' : ''; ?>">
-                        <i class="fas fa-calendar-week"></i>
-                        This Week
-                    </a>
-                    <a href="?period=today" class="filter-tab <?php echo $period === 'today' ? 'active' : ''; ?>">
-                        <i class="fas fa-calendar-day"></i>
-                        Today
-                    </a>
-                </div>
-                
-                <?php if ($currentUser && $userRank > 0): ?>
-                    <div class="user-rank-info">
-                        <div class="rank-badge">
-                            <i class="fas fa-medal"></i>
-                            <span>Your Rank: #<?php echo number_format($userRank); ?></span>
-                        </div>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
-        
-        <!-- Top 3 Players -->
-        <?php if (!empty($leaderboard) && count($leaderboard) >= 3): ?>
-            <section class="top-players">
-                <div class="container">
-                    <div class="podium">
-                        <!-- 2nd Place -->
-                        <div class="podium-item second">
-                            <div class="rank-badge">2</div>
-                            <div class="player-avatar">
-                                <?php echo strtoupper(substr($leaderboard[1]['username'], 0, 2)); ?>
-                            </div>
-                            <h3><?php echo htmlspecialchars($leaderboard[1]['username']); ?></h3>
-                            <div class="player-stats">
-                                <div class="stat">
-                                    <i class="fas fa-trophy"></i>
-                                    <?php echo formatCurrency($leaderboard[1]['total_winnings']); ?>
-                                </div>
-                                <div class="stat">
-                                    <i class="fas fa-gamepad"></i>
-                                    <?php echo number_format($leaderboard[1]['total_games']); ?>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <!-- 1st Place -->
-                        <div class="podium-item first">
-                            <div class="rank-badge">1</div>
-                            <div class="crown">
-                                <i class="fas fa-crown"></i>
-                            </div>
-                            <div class="player-avatar">
-                                <?php echo strtoupper(substr($leaderboard[0]['username'], 0, 2)); ?>
-                            </div>
-                            <h3><?php echo htmlspecialchars($leaderboard[0]['username']); ?></h3>
-                            <div class="player-stats">
-                                <div class="stat">
-                                    <i class="fas fa-trophy"></i>
-                                    <?php echo formatCurrency($leaderboard[0]['total_winnings']); ?>
-                                </div>
-                                <div class="stat">
-                                    <i class="fas fa-gamepad"></i>
-                                    <?php echo number_format($leaderboard[0]['total_games']); ?>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <!-- 3rd Place -->
-                        <div class="podium-item third">
-                            <div class="rank-badge">3</div>
-                            <div class="player-avatar">
-                                <?php echo strtoupper(substr($leaderboard[2]['username'], 0, 2)); ?>
-                            </div>
-                            <h3><?php echo htmlspecialchars($leaderboard[2]['username']); ?></h3>
-                            <div class="player-stats">
-                                <div class="stat">
-                                    <i class="fas fa-trophy"></i>
-                                    <?php echo formatCurrency($leaderboard[2]['total_winnings']); ?>
-                                </div>
-                                <div class="stat">
-                                    <i class="fas fa-gamepad"></i>
-                                    <?php echo number_format($leaderboard[2]['total_games']); ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        <?php endif; ?>
-        
-        <!-- Leaderboard Table -->
-        <section class="leaderboard-section">
-            <div class="container">
-                <div class="leaderboard-table-wrapper">
-                    <?php if (empty($leaderboard)): ?>
-                        <div class="empty-leaderboard">
-                            <i class="fas fa-trophy fa-3x"></i>
-                            <h3>No players yet</h3>
-                            <p>Be the first to play and top the leaderboard!</p>
-                            <a href="betamount.php" class="btn-primary">Start Playing</a>
-                        </div>
-                    <?php else: ?>
-                        <table class="leaderboard-table">
-                            <thead>
-                                <tr>
-                                    <th>Rank</th>
-                                    <th>Player</th>
-                                    <th>Games</th>
-                                    <th>Wins</th>
-                                    <th>Win Rate</th>
-                                    <th>Total Winnings</th>
-                                    <th>Last Game</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($leaderboard as $player): ?>
-                                    <tr class="<?php echo ($currentUserPosition !== null && $player['id'] === $currentUser['id']) ? 'current-user' : ''; ?>">
-                                        <td class="rank-cell">
-                                            <?php if ($player['rank'] <= 3): ?>
-                                                <div class="rank-medal rank-<?php echo $player['rank']; ?>">
-                                                    <?php if ($player['rank'] === 1): ?>
-                                                        <i class="fas fa-crown"></i>
-                                                    <?php else: ?>
-                                                        <?php echo $player['rank']; ?>
-                                                    <?php endif; ?>
-                                                </div>
-                                            <?php else: ?>
-                                                <span class="rank-number">#<?php echo number_format($player['rank']); ?></span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td class="player-cell">
-                                            <div class="player-info">
-                                                <div class="player-avatar-small">
-                                                    <?php echo strtoupper(substr($player['username'], 0, 2)); ?>
-                                                </div>
-                                                <div class="player-details">
-                                                    <div class="player-name">
-                                                        <?php echo htmlspecialchars($player['username']); ?>
-                                                        <?php if ($currentUserPosition !== null && $player['id'] === $currentUser['id']): ?>
-                                                            <span class="you-badge">YOU</span>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                    <div class="member-date">
-                                                        Since <?php echo date('M Y', strtotime($player['member_since'])); ?>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td class="games-cell">
-                                            <?php echo number_format($player['total_games']); ?>
-                                        </td>
-                                        <td class="wins-cell">
-                                            <?php echo number_format($player['total_wins']); ?>
-                                        </td>
-                                        <td class="winrate-cell">
-                                            <div class="winrate-bar">
-                                                <div class="winrate-fill" style="width: <?php echo $player['win_rate']; ?>%"></div>
-                                            </div>
-                                            <span><?php echo $player['win_rate']; ?>%</span>
-                                        </td>
-                                        <td class="winnings-cell">
-                                            <span class="winnings-amount"><?php echo formatCurrency($player['total_winnings']); ?></span>
-                                        </td>
-                                        <td class="last-game-cell">
-                                            <?php 
-                                                if ($player['last_game']) {
-                                                    $lastGameDate = new DateTime($player['last_game']);
-                                                    $now = new DateTime();
-                                                    $diff = $now->diff($lastGameDate);
-                                                    
-                                                    if ($diff->days === 0) {
-                                                        echo 'Today';
-                                                    } elseif ($diff->days === 1) {
-                                                        echo 'Yesterday';
-                                                    } elseif ($diff->days < 7) {
-                                                        echo $diff->days . ' days ago';
-                                                    } else {
-                                                        echo date('M j', strtotime($player['last_game']));
-                                                    }
-                                                } else {
-                                                    echo 'Never';
-                                                }
-                                            ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    <?php endif; ?>
-                </div>
-                
-                <!-- Pagination -->
-                <?php if ($pagination['total_pages'] > 1): ?>
-                    <div class="pagination">
-                        <?php if ($pagination['has_prev']): ?>
-                            <a href="?period=<?php echo $period; ?>&page=<?php echo $currentPage - 1; ?>" class="pagination-btn">
-                                <i class="fas fa-chevron-left"></i> Previous
-                            </a>
-                        <?php endif; ?>
-                        
-                        <div class="pagination-info">
-                            Showing <?php echo (($currentPage - 1) * 50) + 1; ?>-<?php echo min($currentPage * 50, $pagination['total']); ?> 
-                            of <?php echo number_format($pagination['total']); ?> players
-                        </div>
-                        
-                        <?php if ($pagination['has_next']): ?>
-                            <a href="?period=<?php echo $period; ?>&page=<?php echo $currentPage + 1; ?>" class="pagination-btn">
-                                Next <i class="fas fa-chevron-right"></i>
-                            </a>
-                        <?php endif; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
-        
-        <!-- Top Achievements -->
-        <?php if (!empty($topAchievements)): ?>
-            <section class="achievements-section">
-                <div class="container">
-                    <h2>Popular Achievements</h2>
-                    <div class="achievements-grid">
-                        <?php foreach ($topAchievements as $achievement): ?>
-                            <div class="achievement-card">
-                                <div class="achievement-icon">
-                                    <i class="fas fa-<?php echo $achievement['icon'] ?? 'star'; ?>"></i>
-                                </div>
-                                <div class="achievement-info">
-                                    <h3><?php echo htmlspecialchars($achievement['title']); ?></h3>
-                                    <p><?php echo htmlspecialchars($achievement['description']); ?></p>
-                                    <div class="achievement-stats">
-                                        <span class="earned-count"><?php echo number_format($achievement['earned_count']); ?> earned</span>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </section>
-        <?php endif; ?>
-    </main>
-    
-    <!-- Bottom Navigation (Mobile) -->
-    <nav class="bottom-nav">
-        <a href="index.php" class="bottom-nav-item">
-            <i class="fas fa-home"></i>
-            <span>Home</span>
-        </a>
-        <a href="betamount.php" class="bottom-nav-item">
-            <i class="fas fa-play"></i>
-            <span>Play</span>
-        </a>
-        <?php if ($currentUser): ?>
-            <a href="wallet.php" class="bottom-nav-item">
-                <i class="fas fa-wallet"></i>
-                <span>Wallet</span>
-            </a>
-            <a href="profile.php" class="bottom-nav-item">
-                <i class="fas fa-user"></i>
-                <span>Profile</span>
-            </a>
-        <?php else: ?>
-            <a href="login.php" class="bottom-nav-item">
-                <i class="fas fa-sign-in-alt"></i>
-                <span>Login</span>
-            </a>
-            <a href="register.php" class="bottom-nav-item">
-                <i class="fas fa-user-plus"></i>
-                <span>Register</span>
-            </a>
-        <?php endif; ?>
-    </nav>
-    
     <style>
-        /* Leaderboard specific styles */
-        .period-filter {
-            padding: var(--spacing-lg) 0;
-            background: var(--gradient-primary);
+        /* CSS Variables - Same as betamount.php */
+        :root {
+            --bg-primary: #0a192f;
+            --bg-secondary: #172a45;
+            --bg-tertiary: #1e3a5f;
+            --bg-table: rgba(23, 42, 69, 0.6);
+            --bg-row: rgba(30, 58, 95, 0.4);
+            --bg-row-hover: rgba(30, 58, 95, 0.6);
+            --bg-card: rgba(23, 42, 69, 0.8);
+            --text-primary: #ffffff;
+            --text-secondary: #8892b0;
+            --text-muted: #64748b;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --accent-blue: #3b82f6;
+            --accent-gold: #fbbf24;
+            --border-color: rgba(255, 255, 255, 0.1);
+            --shadow-table: 0 10px 40px rgba(0, 0, 0, 0.3);
+            --shadow-glow: 0 0 30px rgba(34, 197, 94, 0.3);
         }
-        
-        .filter-tabs {
-            display: flex;
-            justify-content: center;
-            gap: var(--spacing-sm);
-            margin-bottom: var(--spacing-lg);
+
+        /* Reset and Base Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
         }
-        
-        .filter-tab {
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        /* Header Navigation - Same as betamount.php */
+        header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(135deg, #1e293b, #334155);
+            backdrop-filter: blur(10px);
+            border-bottom: 2px solid var(--accent-green);
+            z-index: 1000;
+            padding: 16px 0;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        nav {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 24px;
             display: flex;
             align-items: center;
-            gap: var(--spacing-xs);
-            padding: var(--spacing-sm) var(--spacing-md);
-            background: var(--bg-card);
-            color: var(--text-secondary);
+            justify-content: space-between;
+        }
+
+        /* Logo */
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-circle {
+            width: 44px;
+            height: 44px;
+            background: linear-gradient(135deg, var(--accent-green), #10b981);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 20px;
+            color: white;
+            box-shadow: 0 4px 16px rgba(34, 197, 94, 0.4);
+            border: 2px solid rgba(34, 197, 94, 0.3);
+        }
+
+        /* Navigation Links */
+        .nav-links {
+            display: flex;
+            gap: 32px;
+            list-style: none;
+        }
+
+        .nav-link {
+            color: var(--text-primary);
             text-decoration: none;
-            border-radius: var(--radius-sm);
-            transition: all 0.3s ease;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        
-        .filter-tab:hover {
-            color: var(--text-primary);
-            border-color: var(--accent-yellow);
-        }
-        
-        .filter-tab.active {
-            background: var(--accent-yellow);
-            color: var(--bg-primary);
-            border-color: var(--accent-yellow);
-        }
-        
-        .user-rank-info {
-            text-align: center;
-        }
-        
-        .rank-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: var(--spacing-xs);
-            background: var(--bg-card);
-            color: var(--accent-yellow);
-            padding: var(--spacing-sm) var(--spacing-md);
-            border-radius: var(--radius-sm);
             font-weight: 600;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        
-        /* Top 3 Players */
-        .top-players {
-            padding: var(--spacing-xl) 0;
-            background: var(--bg-secondary);
-        }
-        
-        .podium {
-            display: flex;
-            justify-content: center;
-            align-items: end;
-            gap: var(--spacing-lg);
-            margin-top: var(--spacing-xl);
-        }
-        
-        .podium-item {
-            text-align: center;
+            font-size: 15px;
+            padding: 8px 16px;
+            border-radius: 8px;
             position: relative;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid transparent;
         }
-        
-        .podium-item.first {
-            transform: scale(1.1);
+
+        .nav-link:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: var(--accent-green);
+            color: var(--accent-green);
         }
-        
-        .podium-item .rank-badge {
-            position: absolute;
-            top: -10px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 30px;
-            height: 30px;
-            background: var(--accent-yellow);
-            color: var(--bg-primary);
+
+        .nav-link.active {
+            background: var(--accent-green);
+            color: white;
+            border-color: var(--accent-green);
+        }
+
+        /* Right Side Actions */
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        /* Language Selector */
+        .lang-selector {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .lang-selector:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--accent-green);
+        }
+
+        /* User Profile */
+        .profile-btn {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .profile-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--accent-green);
+        }
+
+        .user-avatar {
+            width: 24px;
+            height: 24px;
+            background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: 700;
-            font-size: 14px;
-            z-index: 1;
-        }
-        
-        .podium-item.second .rank-badge {
-            background: #c0c0c0;
-        }
-        
-        .podium-item.third .rank-badge {
-            background: #cd7f32;
-        }
-        
-        .crown {
-            position: absolute;
-            top: -40px;
-            left: 50%;
-            transform: translateX(-50%);
-            color: var(--accent-yellow);
-            font-size: 32px;
-            z-index: 2;
-        }
-        
-        .player-avatar {
-            width: 80px;
-            height: 80px;
-            background: var(--gradient-card);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 32px;
-            font-weight: 700;
-            color: var(--text-primary);
-            margin: 0 auto var(--spacing-md) auto;
-            border: 3px solid var(--accent-yellow);
-            box-shadow: var(--shadow-card);
-        }
-        
-        .podium-item.first .player-avatar {
-            border-color: var(--accent-yellow);
-            border-width: 4px;
-        }
-        
-        .podium-item.second .player-avatar {
-            border-color: #c0c0c0;
-        }
-        
-        .podium-item.third .player-avatar {
-            border-color: #cd7f32;
-        }
-        
-        .podium-item h3 {
-            color: var(--text-primary);
-            margin: 0 0 var(--spacing-md) 0;
-            font-size: 18px;
-        }
-        
-        .player-stats {
-            display: flex;
-            flex-direction: column;
-            gap: var(--spacing-xs);
-        }
-        
-        .player-stats .stat {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: var(--spacing-xs);
-            color: var(--text-secondary);
-            font-size: 14px;
-        }
-        
-        /* Leaderboard Table */
-        .leaderboard-section {
-            padding: var(--spacing-xl) 0;
-        }
-        
-        .leaderboard-table-wrapper {
-            background: var(--bg-card);
-            border-radius: var(--radius-lg);
-            overflow: hidden;
-            box-shadow: var(--shadow-card);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        
-        .leaderboard-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        
-        .leaderboard-table th {
-            background: var(--bg-secondary);
-            color: var(--text-primary);
-            padding: var(--spacing-md);
-            text-align: left;
+            font-size: 12px;
             font-weight: 600;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--bg-primary);
         }
-        
-        .leaderboard-table td {
-            padding: var(--spacing-md);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+
+        /* Balance Button */
+        .balance-btn {
+            background: linear-gradient(135deg, var(--accent-green), #16a34a);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 16px rgba(34, 197, 94, 0.3);
+        }
+
+        .balance-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(34, 197, 94, 0.4);
+        }
+
+        .profile-menu {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            min-width: 160px;
+            z-index: 1001;
+            margin-top: 8px;
+            display: none;
+        }
+
+        .profile-menu-item {
+            display: block;
+            padding: 12px 16px;
             color: var(--text-primary);
+            text-decoration: none;
+            transition: background 0.3s ease;
+            font-size: 14px;
         }
-        
-        .leaderboard-table tr:hover {
+
+        .profile-menu-item:hover {
             background: rgba(255, 255, 255, 0.05);
         }
-        
-        .leaderboard-table tr.current-user {
-            background: rgba(255, 215, 0, 0.1);
+
+        /* Main Content */
+        main {
+            margin-top: 76px;
+            min-height: calc(100vh - 76px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 60px 40px;
         }
-        
-        .rank-cell {
+
+        .content-container {
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        /* Page Title */
+        .page-title {
+            font-family: 'Inter', sans-serif;
+            font-size: 48px;
+            font-weight: 700;
+            color: var(--text-primary);
             text-align: center;
-            width: 80px;
+            margin-bottom: 20px;
         }
-        
-        .rank-medal {
-            width: 32px;
-            height: 32px;
+
+        .page-subtitle {
+            font-family: 'Inter', sans-serif;
+            font-size: 18px;
+            color: var(--text-secondary);
+            text-align: center;
+            margin-bottom: 50px;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Tab Navigation */
+        .tab-navigation {
+            display: flex;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 8px;
+            margin-bottom: 30px;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .tab-btn {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .tab-btn.active {
+            background: var(--accent-green);
+            color: white;
+        }
+
+        .tab-btn:hover:not(.active) {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-primary);
+        }
+
+        .refresh-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: var(--text-primary);
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-left: 8px;
+        }
+
+        .refresh-btn:hover {
+            background: var(--accent-green);
+            color: white;
+            border-color: var(--accent-green);
+        }
+
+        .refresh-btn.spinning {
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* Tab Content */
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Leaderboard Table */
+        .leaderboard-table {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            overflow: hidden;
+            margin-bottom: 30px;
+        }
+
+        .table-header {
+            display: grid;
+            grid-template-columns: 80px 2fr 1fr 1fr 1fr 1fr 80px;
+            padding: 20px 24px;
+            background: rgba(0, 0, 0, 0.2);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .header-cell {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .table-row {
+            display: grid;
+            grid-template-columns: 80px 2fr 1fr 1fr 1fr 1fr 80px;
+            padding: 20px 24px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .table-row:last-child {
+            border-bottom: none;
+        }
+
+        .table-row:hover {
+            background: var(--bg-row-hover);
+        }
+
+        .table-row.current-user {
+            background: rgba(34, 197, 94, 0.1);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+        }
+
+        .table-cell {
+            font-family: 'Inter', sans-serif;
+            font-size: 16px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        /* Rank Display */
+        .rank-badge {
+            width: 40px;
+            height: 40px;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             font-weight: 700;
-            margin: 0 auto;
+            font-size: 16px;
         }
-        
-        .rank-medal.rank-1 {
-            background: var(--accent-yellow);
-            color: var(--bg-primary);
+
+        .rank-1 {
+            background: linear-gradient(135deg, #ffd700, #ffed4e);
+            color: #333;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
         }
-        
-        .rank-medal.rank-2 {
-            background: #c0c0c0;
-            color: var(--bg-primary);
+
+        .rank-2 {
+            background: linear-gradient(135deg, #c0c0c0, #e8e8e8);
+            color: #333;
+            box-shadow: 0 0 20px rgba(192, 192, 192, 0.5);
         }
-        
-        .rank-medal.rank-3 {
-            background: #cd7f32;
+
+        .rank-3 {
+            background: linear-gradient(135deg, #cd7f32, #e8a75d);
             color: white;
+            box-shadow: 0 0 20px rgba(205, 127, 50, 0.5);
         }
-        
-        .rank-number {
-            color: var(--text-secondary);
-            font-weight: 600;
+
+        .rank-other {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
         }
-        
-        .player-cell {
-            width: 200px;
-        }
-        
+
+        /* Player Info */
         .player-info {
             display: flex;
             align-items: center;
-            gap: var(--spacing-sm);
+            gap: 12px;
         }
-        
-        .player-avatar-small {
+
+        .player-avatar {
             width: 40px;
             height: 40px;
-            background: var(--bg-secondary);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 16px;
             font-weight: 600;
-            color: var(--text-primary);
+            font-size: 14px;
+            color: white;
         }
-        
+
+        .player-avatar.default {
+            background: linear-gradient(135deg, var(--accent-blue), #60a5fa);
+        }
+
+        .player-avatar.gold {
+            background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
+        }
+
+        .player-details {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
         .player-name {
             font-weight: 600;
             color: var(--text-primary);
+        }
+
+        .player-status {
             display: flex;
             align-items: center;
-            gap: var(--spacing-xs);
-        }
-        
-        .you-badge {
-            background: var(--accent-yellow);
-            color: var(--bg-primary);
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-size: 10px;
-            font-weight: 700;
-        }
-        
-        .member-date {
+            gap: 6px;
             font-size: 12px;
-            color: var(--text-muted);
+            color: var(--text-secondary);
         }
-        
-        .games-cell, .wins-cell {
-            text-align: center;
-            width: 80px;
-        }
-        
-        .winrate-cell {
-            width: 120px;
-        }
-        
-        .winrate-bar {
-            width: 60px;
+
+        .status-dot {
+            width: 8px;
             height: 8px;
-            background: var(--bg-secondary);
-            border-radius: 4px;
-            overflow: hidden;
-            display: inline-block;
-            vertical-align: middle;
-            margin-right: var(--spacing-xs);
+            border-radius: 50%;
         }
-        
-        .winrate-fill {
-            height: 100%;
-            background: var(--success);
-            transition: width 0.3s ease;
+
+        .status-dot.online {
+            background: var(--accent-green);
         }
-        
-        .winnings-cell {
-            font-weight: 700;
-            color: var(--accent-yellow);
-            width: 120px;
+
+        .status-dot.offline {
+            background: var(--text-muted);
         }
-        
-        .last-game-cell {
-            color: var(--text-secondary);
-            font-size: 14px;
-            width: 100px;
-        }
-        
-        .empty-leaderboard {
-            text-align: center;
-            padding: var(--spacing-xl);
-            color: var(--text-secondary);
-        }
-        
-        .empty-leaderboard i {
-            margin-bottom: var(--spacing-lg);
-            opacity: 0.5;
-        }
-        
-        /* Achievements */
-        .achievements-section {
-            padding: var(--spacing-xl) 0;
-            background: var(--bg-secondary);
-        }
-        
-        .achievements-section h2 {
+
+        /* Stats Display */
+        .stat-value {
+            font-weight: 600;
             color: var(--text-primary);
-            text-align: center;
-            margin-bottom: var(--spacing-lg);
         }
-        
+
+        .stat-value.wins {
+            color: var(--accent-green);
+        }
+
+        .stat-value.earnings {
+            color: var(--accent-gold);
+        }
+
+        .stat-value.win-rate {
+            color: var(--accent-blue);
+        }
+
+        .stat-value.games {
+            color: var(--text-secondary);
+        }
+
+        .stat-value.streak {
+            color: var(--accent-red);
+        }
+
+        /* Streak Badge */
+        .streak-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px;
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--accent-red);
+        }
+
+        .streak-badge i {
+            font-size: 12px;
+        }
+
+        /* Achievements Section */
+        .achievements-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 30px;
+        }
+
+        .achievements-title {
+            font-family: 'Inter', sans-serif;
+            font-size: 24px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
         .achievements-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: var(--spacing-lg);
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
         }
-        
+
         .achievement-card {
-            background: var(--bg-card);
-            border-radius: var(--radius-lg);
-            padding: var(--spacing-lg);
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .achievement-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .achievement-card.earned {
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(59, 130, 246, 0.1));
+            border-color: rgba(34, 197, 94, 0.3);
+        }
+
+        .achievement-card.locked {
+            opacity: 0.7;
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .achievement-icon {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, var(--accent-green), var(--accent-blue));
+            border-radius: 12px;
             display: flex;
             align-items: center;
-            gap: var(--spacing-md);
-            box-shadow: var(--shadow-card);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            transition: all 0.3s ease;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            margin: 0 auto 15px auto;
+            position: relative;
         }
-        
-        .achievement-card:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-hover);
+
+        .achievement-card.locked .achievement-icon {
+            background: var(--bg-tertiary);
+            color: var(--text-muted);
         }
-        
-        .achievement-icon {
-            width: 50px;
-            height: 50px;
-            background: var(--bg-secondary);
+
+        .achievement-card.earned .achievement-icon {
+            box-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
+        }
+
+        .achievement-status {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: var(--accent-yellow);
-            font-size: 20px;
-            flex-shrink: 0;
-        }
-        
-        .achievement-info h3 {
-            color: var(--text-primary);
-            margin: 0 0 var(--spacing-xs) 0;
-        }
-        
-        .achievement-info p {
-            color: var(--text-secondary);
-            margin: 0 0 var(--spacing-xs) 0;
-            font-size: 14px;
-        }
-        
-        .earned-count {
-            color: var(--text-muted);
             font-size: 12px;
         }
-        
-        /* Pagination */
-        .pagination {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-top: var(--spacing-lg);
+
+        .achievement-status.earned {
+            background: var(--accent-green);
+            color: white;
         }
-        
-        .pagination-btn {
-            background: var(--bg-card);
+
+        .achievement-status.locked {
+            background: var(--text-muted);
+            color: var(--bg-primary);
+        }
+
+        .achievement-name {
+            font-family: 'Inter', sans-serif;
+            font-size: 16px;
+            font-weight: 600;
             color: var(--text-primary);
-            border: 1px solid var(--border-color);
-            padding: var(--spacing-sm) var(--spacing-md);
-            border-radius: var(--radius-sm);
-            text-decoration: none;
-            transition: all 0.3s ease;
+            margin-bottom: 8px;
         }
-        
-        .pagination-btn:hover {
-            border-color: var(--accent-yellow);
-        }
-        
-        .pagination-info {
-            color: var(--text-secondary);
+
+        .achievement-description {
             font-size: 14px;
+            color: var(--text-secondary);
         }
-        
-        /* Responsive */
+
+        /* User Stats Card */
+        .user-stats-card {
+            background: linear-gradient(135deg, var(--accent-green), var(--accent-blue));
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        .user-stats-title {
+            font-family: 'Inter', sans-serif;
+            font-size: 20px;
+            font-weight: 600;
+            color: white;
+            margin-bottom: 20px;
+        }
+
+        .user-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 20px;
+        }
+
+        .user-stat-item {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .user-stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: white;
+            margin-bottom: 5px;
+        }
+
+        .user-stat-label {
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        /* Hide mobile elements on desktop by default */
+        .mobile-header,
+        .mobile-bottom-nav {
+            display: none;
+        }
+
+        /* Mobile Design - Same as betamount.php */
         @media (max-width: 768px) {
-            .filter-tabs {
-                flex-wrap: wrap;
+            /* Show mobile elements */
+            .mobile-header,
+            .mobile-bottom-nav {
+                display: flex;
+            }
+
+            /* Remove scrollbar */
+            html, body {
+                overflow-x: hidden;
+                -ms-overflow-style: none;
+                scrollbar-width: none;
+            }
+
+            html::-webkit-scrollbar,
+            body::-webkit-scrollbar {
+                display: none;
+                width: 0;
+                height: 0;
+            }
+
+            /* Mobile Header - Same as betamount.php */
+            .mobile-header {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                background: #1e3a5f;
+                z-index: 999;
+                padding: 16px 20px;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
             }
             
-            .podium {
+            .mobile-header-left {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+            }
+            
+            .hamburger-btn {
+                background: none;
+                border: none;
+                color: white;
+                font-size: 24px;
+                cursor: pointer;
+                padding: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            
+            .mobile-balance-display {
+                font-family: 'Inter', sans-serif;
+                font-size: 18px;
+                font-weight: 700;
+                color: white;
+                letter-spacing: 0.5px;
+            }
+            
+            .mobile-header-right {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+            
+            .mobile-lang-btn {
+                background: none;
+                border: none;
+                color: white;
+                font-size: 20px;
+                cursor: pointer;
+                padding: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            
+            .mobile-profile-btn {
+                background: none;
+                border: none;
+                cursor: pointer;
+                padding: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            
+            .mobile-user-avatar {
+                width: 36px;
+                height: 36px;
+                background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 14px;
+                font-weight: 600;
+                color: var(--bg-primary);
+                border: 2px solid rgba(255, 255, 255, 0.3);
+            }
+            
+            /* Hide desktop header */
+            header {
+                display: none;
+            }
+
+            /* Side Drawer Menu - Same as betamount.php */
+            .side-drawer {
+                position: fixed;
+                top: 0;
+                left: -280px;
+                width: 223px;
+                height: 100vh;
+                background: #172a45;
+                z-index: 2001;
+                padding: 102px 0 20px 0;
+                box-shadow: 0px 0px 1px rgba(23, 26, 31, 0.05), 0px 0px 2px rgba(23, 26, 31, 0.08);
+                transition: left 0.3s ease;
+                overflow-y: auto;
+                display: block;
+            }
+            
+            .side-drawer.open {
+                left: 0;
+            }
+            
+            .drawer-overlay {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(0, 0, 0, 0.7);
+                z-index: 2000;
+                display: none;
+                backdrop-filter: blur(2px);
+            }
+            
+            .drawer-overlay.active {
+                display: block;
+            }
+            
+            .drawer-menu-item {
+                padding: 16px 24px;
+                display: flex;
+                align-items: center;
+                justify-content: left;
+                color: #565d6d;
+                background: transparent;
+                text-decoration: none;
+                font-family: 'Inter', sans-serif;
+                font-size: 14px;
+                line-height: 22px;
+                font-weight: 400;
+                gap: 8px;
+                cursor: pointer;
+                white-space: nowrap;
+                border: none;
+                width: 100%;
+                position: relative;
+                transition: all 0.2s ease;
+            }
+            
+            .drawer-menu-item:hover,
+            .drawer-menu-item.active {
+                font-weight: 700;
+                color: #193ce6;
+                background: transparent;
+            }
+            
+            .drawer-menu-item.active::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 4px;
+                height: 100%;
+                background: #193ce6;
+                border-radius: 0;
+            }
+            
+            .drawer-menu-item i {
+                width: 24px;
+                height: 24px;
+                font-size: 18px;
+                text-align: center;
+            }
+            
+            .drawer-divider {
+                height: 1px;
+                background: rgba(255, 255, 255, 0.1);
+                margin: 12px 24px;
+            }
+            
+            /* Mobile Bottom Navigation - Same as betamount.php */
+            .mobile-bottom-nav {
+                position: fixed;
+                bottom: 8px;
+                left: 8px;
+                right: 8px;
+                background: #172a45;
+                z-index: 1000;
+                padding: 16px 0;
+                border-radius: 16px;
+                box-shadow: 0px 0px 1px rgba(23, 26, 31, 0.05), 0px 0px 2px rgba(23, 26, 31, 0.08);
+                display: flex;
+                justify-content: space-around;
+                align-items: center;
+            }
+            
+            .mobile-nav-item {
+                display: flex;
                 flex-direction: column;
                 align-items: center;
-                gap: var(--spacing-xl);
+                justify-content: center;
+                padding: 2px 19.3px;
+                flex: 1 1 0px;
+                background: transparent;
+                border: none;
+                transition: all 0.2s ease;
+                position: relative;
+                text-decoration: none;
+                cursor: pointer;
             }
             
-            .podium-item.first {
-                transform: scale(1);
+            .mobile-nav-item.active .mobile-nav-icon {
+                color: #22c55e;
             }
             
+            .mobile-nav-icon {
+                width: 24px;
+                height: 24px;
+                font-size: 24px;
+                color: #565d6d;
+                transition: color 0.2s ease;
+                fill: currentColor;
+            }
+            
+            .mobile-nav-item:hover .mobile-nav-icon {
+                color: rgba(255, 255, 255, 0.8);
+            }
+            
+            .mobile-nav-text {
+                display: none;
+            }
+
+            /* Mobile Content Adjustments */
+            main {
+                margin-top: 64px;
+                margin-bottom: 100px;
+                padding: 0;
+                background: #0a192f;
+            }
+
+            .content-container {
+                padding: 0 17px;
+            }
+            
+            .page-title {
+                font-size: 24px;
+                font-weight: 600;
+                margin: 0;
+                padding: 20px 0;
+                background: transparent;
+                color: white;
+                text-align: center;
+            }
+
+            .page-subtitle {
+                font-size: 14px;
+                padding: 0 10px 20px 10px;
+                margin-bottom: 20px;
+            }
+
+            .tab-navigation {
+                background: #172a45;
+                border-radius: 12px;
+                padding: 6px;
+                margin-bottom: 20px;
+                gap: 6px;
+            }
+
+            .tab-btn {
+                padding: 10px 15px;
+                font-size: 14px;
+                font-weight: 600;
+            }
+
             .leaderboard-table {
+                background: #172a45;
+                border-radius: 12px;
+                margin-bottom: 20px;
+                overflow-x: auto;
+            }
+
+            .table-header {
+                grid-template-columns: 60px 2fr 1fr 1fr 60px;
+                padding: 15px 17px;
+                min-width: 500px;
+            }
+
+            .table-row {
+                grid-template-columns: 60px 2fr 1fr 1fr 60px;
+                padding: 15px 17px;
+                min-width: 500px;
+            }
+
+            .header-cell:nth-child(4),
+            .header-cell:nth-child(5),
+            .table-cell:nth-child(4),
+            .table-cell:nth-child(5) {
+                display: none;
+            }
+
+            .table-cell {
+                font-size: 13px;
+            }
+
+            .rank-badge {
+                width: 32px;
+                height: 32px;
                 font-size: 14px;
             }
-            
-            .leaderboard-table th,
-            .leaderboard-table td {
-                padding: var(--spacing-sm);
+
+            .player-avatar {
+                width: 32px;
+                height: 32px;
+                font-size: 12px;
             }
-            
-            .player-cell {
-                width: auto;
+
+            .player-name {
+                font-size: 14px;
+                font-weight: 600;
             }
-            
-            .winnings-cell {
-                width: auto;
+
+            .player-status {
+                font-size: 11px;
             }
-            
+
+            .stat-value {
+                font-size: 13px;
+            }
+
+            .streak-badge {
+                font-size: 12px;
+                padding: 3px 6px;
+            }
+
+            .achievements-section {
+                background: #172a45;
+                border-radius: 12px;
+                padding: 20px;
+                margin-bottom: 20px;
+            }
+
+            .achievements-title {
+                font-size: 20px;
+                font-weight: 600;
+                margin-bottom: 15px;
+            }
+
+            .achievements-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 12px;
+            }
+
+            .achievement-card {
+                background: #1e3a5f;
+                border-radius: 12px;
+                padding: 15px;
+            }
+
+            .achievement-icon {
+                width: 50px;
+                height: 50px;
+                font-size: 20px;
+                margin-bottom: 12px;
+            }
+
+            .achievement-name {
+                font-size: 14px;
+                font-weight: 600;
+                margin-bottom: 6px;
+            }
+
+            .achievement-description {
+                font-size: 12px;
+            }
+
+            .user-stats-card {
+                background: linear-gradient(135deg, #22c55e, #3b82f6);
+                border-radius: 12px;
+                padding: 20px;
+                margin-bottom: 20px;
+            }
+
+            .user-stats-title {
+                font-size: 18px;
+                font-weight: 600;
+                margin-bottom: 15px;
+            }
+
+            .user-stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 12px;
+            }
+
+            .user-stat-item {
+                padding: 15px;
+            }
+
+            .user-stat-value {
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            .user-stat-label {
+                font-size: 12px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .page-title {
+                font-size: 20px;
+            }
+
+            .tab-btn {
+                font-size: 13px;
+                padding: 8px 12px;
+            }
+
             .achievements-grid {
                 grid-template-columns: 1fr;
             }
-            
-            .pagination {
-                flex-direction: column;
-                gap: var(--spacing-md);
+
+            .user-stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .table-header {
+                padding: 12px 15px;
+            }
+
+            .table-row {
+                padding: 12px 15px;
             }
         }
     </style>
-    
-    <script>
-        // Language and profile dropdowns (reuse from other pages)
-        function toggleLanguageDropdown() {
-            document.getElementById('langMenu').classList.toggle('show');
-        }
-        
-        function toggleProfileDropdown() {
-            document.getElementById('profileMenu').classList.toggle('show');
-        }
-        
-        function changeLanguage(lang) {
-            const langMap = {
-                'en': 'ENG',
-                'am': 'አማ',
-                'or': 'Afa'
-            };
-            
-            document.getElementById('currentLang').textContent = langMap[lang] || 'ENG';
-            document.getElementById('langMenu').classList.remove('show');
-            
-            const url = new URL(window.location);
-            url.searchParams.set('lang', lang);
-            window.location.href = url.toString();
-        }
-        
-        function toggleMobileMenu() {
-            const navMenu = document.querySelector('.nav-menu');
-            const navActions = document.querySelector('.nav-actions');
-            
-            navMenu.style.display = navMenu.style.display === 'flex' ? 'none' : 'flex';
-            navActions.style.display = navActions.style.display === 'flex' ? 'none' : 'flex';
-        }
-        
-        function showWalletDetails() {
-            <?php if ($currentUser): ?>
-                window.location.href = 'wallet.php';
-            <?php else: ?>
-                showLoginModal();
-            <?php endif; ?>
-        }
-        
-        function showLoginModal() {
-            showToast('Redirecting to login...', 'info');
-            setTimeout(() => {
-                window.location.href = 'login.php?redirect=leaderboard.php';
-            }, 1000);
-        }
-        
-        function showRegisterModal() {
-            showToast('Redirecting to registration...', 'info');
-            setTimeout(() => {
-                window.location.href = 'register.php';
-            }, 1000);
-        }
-        
-        // Theme toggle
-        document.getElementById('themeToggle').addEventListener('change', function() {
-            if (this.checked) {
-                document.body.classList.remove('light-theme');
-                localStorage.setItem('theme', 'dark');
-            } else {
-                document.body.classList.add('light-theme');
-                localStorage.setItem('theme', 'light');
-            }
-        });
-        
-        // Load saved theme
-        const savedTheme = localStorage.getItem('theme');
-        if (savedTheme === 'light') {
-            document.body.classList.add('light-theme');
-            document.getElementById('themeToggle').checked = false;
-        }
-        
-        // Close dropdowns when clicking outside
-        document.addEventListener('click', function(event) {
-            if (!event.target.closest('.lang-dropdown')) {
-                document.getElementById('langMenu').classList.remove('show');
-            }
-            if (!event.target.closest('.profile-dropdown')) {
-                document.getElementById('profileMenu').classList.remove('show');
-            }
-        });
-        
-        // Toast notification
-        function showToast(message, type = 'info') {
-            // Create toast if it doesn't exist
-            let toast = document.getElementById('toast');
-            if (!toast) {
-                toast = document.createElement('div');
-                toast.id = 'toast';
-                toast.className = 'toast';
-                toast.innerHTML = `
-                    <div class="toast-content">
-                        <span class="toast-message" id="toastMessage"></span>
-                        <button class="toast-close" onclick="hideToast()">&times;</button>
+</head>
+<body>
+    <!-- Header Navigation - Same as betamount.php -->
+    <header>
+        <nav>
+            <!-- Logo -->
+            <div class="logo">
+                <div class="logo-circle">N</div>
+            </div>
+
+            <!-- Navigation Links -->
+            <ul class="nav-links">
+                <li><a href="home.php" class="nav-link">Home</a></li>
+                <li><a href="betamount.php" class="nav-link">How To Play</a></li>
+                <li><a href="leaderboard.php" class="nav-link active">Leaderboards</a></li>
+                <li><a href="help.php" class="nav-link">Help</a></li>
+                <li><a href="referrals.php" class="nav-link">Referrals</a></li>
+            </ul>
+
+            <!-- Right Side Actions -->
+            <div class="nav-actions">
+                <!-- Language Selector -->
+                <button class="lang-selector" onclick="toggleLanguage()">
+                    <i class="fas fa-globe"></i>
+                    <span id="currentLang">ENG</span>
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+
+                <!-- User Profile -->
+                <div class="profile-dropdown">
+                    <button class="profile-btn" onclick="toggleProfile()">
+                        <div class="user-avatar">
+                            <?php echo strtoupper(substr($currentUser['username'] ?? 'U', 0, 2)); ?>
+                        </div>
+                        <span><?php echo htmlspecialchars($currentUser['username'] ?? 'cheream1'); ?></span>
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    
+                    <div id="profileMenu" class="profile-menu">
+                        <a href="wallet.php" class="profile-menu-item">Wallet</a>
+                        <a href="profile.php" class="profile-menu-item">Profile</a>
+                        <a href="history.php" class="profile-menu-item">History</a>
+                        <a href="logout.php" class="profile-menu-item">Log out</a>
                     </div>
-                `;
-                document.body.appendChild(toast);
-                
-                // Add styles
-                const style = document.createElement('style');
-                style.textContent = `
-                    .toast {
-                        position: fixed;
-                        top: 20px;
-                        right: 20px;
-                        background: var(--bg-card);
-                        border: 1px solid var(--border-color);
-                        border-radius: var(--radius-sm);
-                        padding: var(--spacing-md);
-                        box-shadow: var(--shadow-card);
-                        z-index: 1000;
-                        transform: translateX(400px);
-                        transition: transform 0.3s ease;
-                    }
-                    .toast.show {
-                        transform: translateX(0);
-                    }
-                    .toast-content {
-                        display: flex;
-                        align-items: center;
-                        gap: var(--spacing-sm);
-                    }
-                    .toast-message {
-                        color: var(--text-primary);
-                    }
-                    .toast-close {
-                        background: none;
-                        border: none;
-                        color: var(--text-secondary);
-                        cursor: pointer;
-                        font-size: 18px;
-                    }
-                `;
-                document.head.appendChild(style);
+                </div>
+
+                <!-- Balance Button -->
+                <button class="balance-btn" onclick="goToWallet()">
+                    ETB <?php echo number_format($balance, 2); ?>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Mobile Header - Same as betamount.php -->
+    <div class="mobile-header">
+        <!-- Left Side -->
+        <div class="mobile-header-left">
+            <button class="hamburger-btn" onclick="toggleDrawer()" aria-label="Open menu">
+                <i class="fas fa-bars"></i>
+            </button>
+            <div class="mobile-balance-display">ETB <?php echo number_format($balance, 2); ?></div>
+        </div>
+
+        <!-- Right Side -->
+        <div class="mobile-header-right">
+            <button class="mobile-lang-btn" onclick="toggleLanguage()" aria-label="Change language">
+                <i class="fas fa-globe"></i>
+            </button>
+            <button class="mobile-profile-btn" onclick="goToProfile()" aria-label="Profile">
+                <div class="mobile-user-avatar">
+                    <?php echo strtoupper(substr($currentUser['username'] ?? 'U', 0, 2)); ?>
+                </div>
+            </button>
+        </div>
+    </div>
+
+    <!-- Side Drawer Menu - Same as betamount.php -->
+    <div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer()"></div>
+    <div class="side-drawer" id="sideDrawer">
+        <a href="home.php" class="drawer-menu-item">
+            <i class="fas fa-th-large"></i>
+            <span>Dashboard</span>
+        </a>
+        <a href="betamount.php" class="drawer-menu-item">
+            <i class="fas fa-play-circle"></i>
+            <span>How to play</span>
+        </a>
+        <a href="help.php" class="drawer-menu-item">
+            <i class="fas fa-question-circle"></i>
+            <span>help</span>
+        </a>
+        <a href="leaderboard.php" class="drawer-menu-item active">
+            <i class="fas fa-trophy"></i>
+            <span>Leaderboards</span>
+        </a>
+        <a href="history.php" class="drawer-menu-item">
+            <i class="fas fa-history"></i>
+            <span>History</span>
+        </a>
+        <div class="drawer-divider"></div>
+        <a href="#" class="drawer-menu-item">
+            <i class="fas fa-user-shield"></i>
+            <span>Change moderator</span>
+        </a>
+        <a href="#" class="drawer-menu-item">
+            <i class="fas fa-cog"></i>
+            <span>Settings</span>
+        </a>
+        <a href="logout.php" class="drawer-menu-item">
+            <i class="fas fa-sign-out-alt"></i>
+            <span>Logout</span>
+        </a>
+    </div>
+
+    <!-- Main Content -->
+    <main>
+        <div class="content-container">
+            <!-- Page Title -->
+            <h1 class="page-title">Leaderboards</h1>
+            <p class="page-subtitle">Track your progress, compete with top players, and see how you rank among the best NetSa Bingo players in Ethiopia!</p>
+
+            <!-- User Stats Card (if logged in) -->
+            <?php if ($userRank): ?>
+                <div class="user-stats-card">
+                    <h2 class="user-stats-title">Your Current Stats</h2>
+                    <div class="user-stats-grid">
+                        <div class="user-stat-item">
+                            <div class="user-stat-value">#<?php echo $userRank['rank']; ?></div>
+                            <div class="user-stat-label">Your Rank</div>
+                        </div>
+                        <div class="user-stat-item">
+                            <div class="user-stat-value"><?php echo $userRank['total_wins']; ?></div>
+                            <div class="user-stat-label">Total Wins</div>
+                        </div>
+                        <div class="user-stat-item">
+                            <div class="user-stat-value"><?php echo number_format($userRank['total_earnings'], 0); ?></div>
+                            <div class="user-stat-label">Total Earnings</div>
+                        </div>
+                        <div class="user-stat-item">
+                            <div class="user-stat-value"><?php echo $userRank['win_rate']; ?>%</div>
+                            <div class="user-stat-label">Win Rate</div>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <!-- Tab Navigation -->
+            <div class="tab-navigation">
+                <button class="tab-btn active" onclick="switchTab('alltime')">All Time</button>
+                <button class="tab-btn" onclick="switchTab('weekly')">This Week</button>
+                <button class="tab-btn" onclick="switchTab('achievements')">Achievements</button>
+                <button class="refresh-btn" onclick="refreshLeaderboard()" title="Refresh Leaderboard">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+            </div>
+
+            <!-- All Time Tab -->
+            <div id="alltimeTab" class="tab-content active">
+                <div class="leaderboard-table">
+                    <!-- Table Header -->
+                    <div class="table-header">
+                        <div class="header-cell">Rank</div>
+                        <div class="header-cell">Player</div>
+                        <div class="header-cell">Wins</div>
+                        <div class="header-cell">Earnings</div>
+                        <div class="header-cell">Win Rate</div>
+                        <div class="header-cell">Games</div>
+                        <div class="header-cell">Streak</div>
+                    </div>
+
+                    <!-- Table Rows -->
+                    <?php foreach ($leaderboardData as $player): ?>
+                        <div class="table-row <?php echo ($userRank && $player['username'] === $userRank['username']) ? 'current-user' : ''; ?>">
+                            <div class="table-cell">
+                                <div class="rank-badge <?php echo $player['rank'] <= 3 ? 'rank-' . $player['rank'] : 'rank-other'; ?>">
+                                    <?php echo $player['rank']; ?>
+                                </div>
+                            </div>
+                            <div class="table-cell">
+                                <div class="player-info">
+                                    <div class="player-avatar <?php echo $player['rank'] <= 3 ? 'gold' : 'default'; ?>">
+                                        <?php echo $player['avatar']; ?>
+                                    </div>
+                                    <div class="player-details">
+                                        <div class="player-name"><?php echo $player['username']; ?></div>
+                                        <div class="player-status">
+                                            <span class="status-dot <?php echo $player['status']; ?>"></span>
+                                            <span><?php echo ucfirst($player['status']); ?></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="table-cell">
+                                <span class="stat-value wins"><?php echo $player['total_wins']; ?></span>
+                            </div>
+                            <div class="table-cell">
+                                <span class="stat-value earnings">ETB <?php echo number_format($player['total_earnings'], 0); ?></span>
+                            </div>
+                            <div class="table-cell">
+                                <span class="stat-value win-rate"><?php echo $player['win_rate']; ?>%</span>
+                            </div>
+                            <div class="table-cell">
+                                <span class="stat-value games"><?php echo $player['games_played']; ?></span>
+                            </div>
+                            <div class="table-cell">
+                                <?php if ($player['streak'] > 0): ?>
+                                    <div class="streak-badge">
+                                        <i class="fas fa-fire"></i>
+                                        <?php echo $player['streak']; ?>
+                                    </div>
+                                <?php else: ?>
+                                    <span class="stat-value streak">-</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <!-- Weekly Tab -->
+            <div id="weeklyTab" class="tab-content">
+                <div class="leaderboard-table">
+                    <!-- Table Header -->
+                    <div class="table-header">
+                        <div class="header-cell">Rank</div>
+                        <div class="header-cell">Player</div>
+                        <div class="header-cell">Weekly Wins</div>
+                        <div class="header-cell">Weekly Earnings</div>
+                        <div class="header-cell">Win Rate</div>
+                    </div>
+
+                    <!-- Table Rows -->
+                    <?php foreach ($weeklyLeaderboard as $player): ?>
+                        <div class="table-row">
+                            <div class="table-cell">
+                                <div class="rank-badge <?php echo $player['rank'] <= 3 ? 'rank-' . $player['rank'] : 'rank-other'; ?>">
+                                    <?php echo $player['rank']; ?>
+                                </div>
+                            </div>
+                            <div class="table-cell">
+                                <div class="player-info">
+                                    <div class="player-avatar <?php echo $player['rank'] <= 3 ? 'gold' : 'default'; ?>">
+                                        <?php echo $player['avatar']; ?>
+                                    </div>
+                                    <div class="player-details">
+                                        <div class="player-name"><?php echo $player['username']; ?></div>
+                                        <div class="player-status">
+                                            <span class="status-dot online"></span>
+                                            <span>Online</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="table-cell">
+                                <span class="stat-value wins"><?php echo $player['weekly_wins']; ?></span>
+                            </div>
+                            <div class="table-cell">
+                                <span class="stat-value earnings">ETB <?php echo number_format($player['weekly_earnings'], 0); ?></span>
+                            </div>
+                            <div class="table-cell">
+                                <span class="stat-value win-rate"><?php echo $player['win_rate']; ?>%</span>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <!-- Achievements Tab -->
+            <div id="achievementsTab" class="tab-content">
+                <div class="achievements-section">
+                    <h2 class="achievements-title">
+                        <?php if ($currentUser): ?>
+                            Your Achievement Progress
+                        <?php else: ?>
+                            Achievement Badges
+                        <?php endif; ?>
+                    </h2>
+                    <div class="achievements-grid">
+                        <?php foreach ($achievements as $achievement): ?>
+                            <div class="achievement-card <?php echo $achievement['earned'] ? 'earned' : 'locked'; ?>">
+                                <div class="achievement-status <?php echo $achievement['earned'] ? 'earned' : 'locked'; ?>">
+                                    <i class="fas <?php echo $achievement['earned'] ? 'fa-check' : 'fa-lock'; ?>"></i>
+                                </div>
+                                <div class="achievement-icon">
+                                    <i class="fas <?php echo $achievement['icon']; ?>"></i>
+                                </div>
+                                <div class="achievement-name"><?php echo $achievement['name']; ?></div>
+                                <div class="achievement-description"><?php echo $achievement['description']; ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <?php if (!$currentUser): ?>
+                        <p style="text-align: center; color: var(--text-secondary); margin-top: 20px;">
+                            <i class="fas fa-info-circle"></i> 
+                            <a href="login.php" style="color: var(--accent-green); text-decoration: none;">Sign in</a> to track your achievement progress
+                        </p>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Mobile Bottom Navigation - Same as betamount.php -->
+    <nav class="mobile-bottom-nav" role="navigation" aria-label="Mobile navigation">
+        <!-- Home -->
+        <a href="home.php" class="mobile-nav-item" aria-label="Home">
+            <i class="fas fa-home mobile-nav-icon" aria-hidden="true"></i>
+        </a>
+
+        <!-- Trophy (Active) -->
+        <a href="leaderboard.php" class="mobile-nav-item active" aria-label="Leaderboard" aria-current="page">
+            <i class="fas fa-trophy mobile-nav-icon" aria-hidden="true"></i>
+        </a>
+
+        <!-- Chart/Stats -->
+        <a href="game.php" class="mobile-nav-item" aria-label="Game">
+            <i class="fas fa-chart-line mobile-nav-icon" aria-hidden="true"></i>
+        </a>
+
+        <!-- Gift -->
+        <a href="referrals.php" class="mobile-nav-item" aria-label="Referrals">
+            <i class="fas fa-gift mobile-nav-icon" aria-hidden="true"></i>
+        </a>
+
+        <!-- Phone -->
+        <a href="contact.php" class="mobile-nav-item" aria-label="Contact">
+            <i class="fas fa-phone mobile-nav-icon" aria-hidden="true"></i>
+        </a>
+    </nav>
+
+    <script>
+        // Tab switching functionality
+        function switchTab(tabName) {
+            // Remove active class from all tabs and buttons
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+
+            // Add active class to selected tab and button
+            document.getElementById(tabName + 'Tab').classList.add('active');
+            
+            // Find and activate the corresponding button
+            const buttons = document.querySelectorAll('.tab-btn');
+            buttons.forEach(btn => {
+                if (btn.textContent.toLowerCase().includes(tabName)) {
+                    btn.classList.add('active');
+                }
+            });
+        }
+
+        // Profile Dropdown Toggle - Same as betamount.php
+        function toggleProfile() {
+            const menu = document.getElementById('profileMenu');
+            menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        }
+
+        // Language Toggle - Same as betamount.php
+        function toggleLanguage() {
+            console.log('Language toggle clicked');
+        }
+
+        // Drawer Toggle - Same as betamount.php
+        function toggleDrawer() {
+            const drawer = document.getElementById('sideDrawer');
+            const overlay = document.getElementById('drawerOverlay');
+            
+            drawer.classList.toggle('open');
+            overlay.classList.toggle('active');
+        }
+
+        // Navigation Functions - Same as betamount.php
+        function goToWallet() {
+            window.location.href = 'wallet.php';
+        }
+
+        function goToProfile() {
+            window.location.href = 'profile.php';
+        }
+
+        // Close profile menu when clicking outside
+        document.addEventListener('click', function(event) {
+            const profileDropdown = document.querySelector('.profile-dropdown');
+            const profileMenu = document.getElementById('profileMenu');
+            
+            if (profileDropdown && !profileDropdown.contains(event.target)) {
+                profileMenu.style.display = 'none';
             }
+        });
+
+        // Smooth scroll for mobile navigation
+        document.querySelectorAll('.mobile-nav-item').forEach(item => {
+            item.addEventListener('click', function(e) {
+                if (this.getAttribute('href') === '#') {
+                    e.preventDefault();
+                }
+            });
+        });
+
+        // Refresh leaderboard data
+        function refreshLeaderboard() {
+            const refreshBtn = document.querySelector('.refresh-btn');
+            refreshBtn.classList.add('spinning');
             
-            const toastMessage = document.getElementById('toastMessage');
-            toastMessage.textContent = message;
-            toast.classList.add('show');
+            // Show loading state
+            const activeTab = document.querySelector('.tab-content.active');
+            const originalContent = activeTab.innerHTML;
             
+            // Simulate loading (in real implementation, this would be an AJAX call)
             setTimeout(() => {
-                hideToast();
-            }, 3000);
+                // Reload the page to get fresh data from the server
+                window.location.reload();
+            }, 1000);
+            
+            console.log('Refreshing leaderboard data...');
         }
-        
-        function hideToast() {
-            const toast = document.getElementById('toast');
-            if (toast) {
-                toast.classList.remove('show');
+
+        // Auto-refresh every 60 seconds
+        setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                refreshLeaderboard();
             }
-        }
+        }, 60000);
+
+        // Add keyboard shortcuts
+        document.addEventListener('keydown', function(e) {
+            // Press 'R' to refresh
+            if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                const activeElement = document.activeElement;
+                if (activeElement.tagName !== 'INPUT' && activeElement.tagName !== 'TEXTAREA') {
+                    e.preventDefault();
+                    refreshLeaderboard();
+                }
+            }
+            
+            // Press numbers 1-3 to switch tabs
+            if (e.key === '1') switchTab('alltime');
+            if (e.key === '2') switchTab('weekly');
+            if (e.key === '3') switchTab('achievements');
+        });
     </script>
 </body>
 </html>

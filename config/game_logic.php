@@ -136,22 +136,71 @@ function markNumber(int $gameId, int $userId, int $number): array {
         
         // Check for win
         $cardData = json_decode($gameState['card_data'], true);
-        $isWinner = checkBingoWin($cardData, $markedNumbers);
+        $winResult = checkBingoWin($cardData, $markedNumbers);
         
-        if ($isWinner) {
+        if ($winResult['has_win']) {
             // Update status to won
             $winSql = "UPDATE game_states SET status = 'won', won_at = NOW() WHERE id = ?";
             $winStmt = $pdo->prepare($winSql);
             $winStmt->execute([$gameState['id']]);
             
-            // Update game history
-            updateGameHistory($gameId, $userId, 'won');
+            // Get game details to find prize amount
+            $gameSql = "SELECT * FROM games WHERE id = ?";
+            $gameStmt = $pdo->prepare($gameSql);
+            $gameStmt->execute([$gameId]);
+            $game = $gameStmt->fetch();
+            
+            // Get confirmed card to find possible_win
+            $cardSql = "SELECT * FROM confirmed_cards WHERE game_id = ? AND user_id = ?";
+            $cardStmt = $pdo->prepare($cardSql);
+            $cardStmt->execute([$gameId, $userId]);
+            $confirmedCard = $cardStmt->fetch();
+            
+            $prizeAmount = $confirmedCard['possible_win'] ?? 0;
+            
+            // Credit winner's wallet with prize amount
+            if ($prizeAmount > 0) {
+                require_once 'database_functions.php';
+                $walletUpdate = updateWalletBalance($userId, $prizeAmount, 'add');
+                
+                if ($walletUpdate['success']) {
+                    // Create winning transaction record
+                    $transactionSql = "INSERT INTO transactions (user_id, game_id, amount, type, description, status, created_at) 
+                                      VALUES (?, ?, ?, 'credit', ?, 'completed', NOW())";
+                    $transStmt = $pdo->prepare($transactionSql);
+                    $transStmt->execute([
+                        $userId, 
+                        $gameId, 
+                        $prizeAmount, 
+                        "Bingo win prize - {$winResult['pattern_count']} pattern(s)"
+                    ]);
+                }
+            }
+            
+            // Update game history with win data
+            $historyData = [
+                'status' => 'won',
+                'bingo_achieved' => 1,
+                'prize_amount' => $prizeAmount,
+                'winning_patterns' => json_encode($winResult['patterns'])
+            ];
+            updateGameHistory($gameId, $userId, $historyData);
+            
+            // Build win message
+            $patternNames = array_map(function($p) { return $p['name']; }, $winResult['patterns']);
+            $patternList = implode(', ', $patternNames);
+            $message = $winResult['pattern_count'] === 1 
+                ? "Congratulations! You won BINGO with {$patternList}! Prize: {$prizeAmount} Birr credited to your wallet!"
+                : "Amazing! You won {$winResult['pattern_count']} patterns: {$patternList}! Prize: {$prizeAmount} Birr credited to your wallet!";
             
             return [
                 'success' => true,
                 'is_winner' => true,
                 'marked_numbers' => $markedNumbers,
-                'message' => 'Congratulations! You won BINGO!'
+                'winning_patterns' => $winResult['patterns'],
+                'pattern_count' => $winResult['pattern_count'],
+                'prize_amount' => $prizeAmount,
+                'message' => $message
             ];
         }
         
@@ -173,74 +222,160 @@ function markNumber(int $gameId, int $userId, int $number): array {
 
 /**
  * Check for bingo win patterns
+ * 7 Winning Patterns:
+ * 1. N Column (vertical middle)
+ * 2. Diagonal (top-right to bottom-left)
+ * 3. Middle Row (horizontal center)
+ * 4. Four Corners
+ * 5. X Pattern (both diagonals)
+ * 6. Frame/Border Pattern
+ * 7. Plus/Cross Pattern (middle row + middle column)
+ * 
+ * @return array ['has_win' => bool, 'patterns' => array, 'pattern_count' => int]
  */
-function checkBingoWin(array $cardData, array $markedNumbers): bool {
-    // Flatten card data for easier checking
-    $flatCard = [];
-    foreach ($cardData as $column => $numbers) {
-        foreach ($numbers as $index => $number) {
-            if ($number !== 'FREE') {
-                $flatCard[] = $number;
-            }
-        }
+function checkBingoWin(array $cardData, array $markedNumbers): array {
+    $winningPatterns = [];
+    
+    // Pattern 1: N Column (Vertical Middle)
+    $nColumn = [
+        $cardData['N'][0],
+        $cardData['N'][1],
+        // FREE at [2]
+        $cardData['N'][3],
+        $cardData['N'][4]
+    ];
+    if (count(array_intersect($nColumn, $markedNumbers)) === count($nColumn)) {
+        $winningPatterns[] = [
+            'id' => 1,
+            'name' => 'N Column',
+            'description' => 'Vertical middle column'
+        ];
     }
     
-    // Check horizontal lines (5 rows)
-    for ($row = 0; $row < 5; $row++) {
-        $rowNumbers = [];
-        foreach (['B', 'I', 'N', 'G', 'O'] as $col => $letter) {
-            if ($letter === 'N' && $row === 2) {
-                continue; // Skip FREE space
-            }
-            $rowNumbers[] = $cardData[$letter][$row];
-        }
-        
-        if (count(array_intersect($rowNumbers, $markedNumbers)) === count($rowNumbers)) {
-            return true;
-        }
+    // Pattern 2: Diagonal (Top-Right to Bottom-Left)
+    $diagonal = [
+        $cardData['O'][0],
+        $cardData['G'][1],
+        // FREE at center
+        $cardData['I'][3],
+        $cardData['B'][4]
+    ];
+    if (count(array_intersect($diagonal, $markedNumbers)) === count($diagonal)) {
+        $winningPatterns[] = [
+            'id' => 2,
+            'name' => 'Diagonal',
+            'description' => 'Top-right to bottom-left'
+        ];
     }
     
-    // Check vertical lines (5 columns)
-    foreach (['B', 'I', 'N', 'G', 'O'] as $letter) {
-        $colNumbers = [];
-        for ($row = 0; $row < 5; $row++) {
-            if ($letter === 'N' && $row === 2) {
-                continue; // Skip FREE space
-            }
-            $colNumbers[] = $cardData[$letter][$row];
-        }
-        
-        if (count(array_intersect($colNumbers, $markedNumbers)) === count($colNumbers)) {
-            return true;
-        }
+    // Pattern 3: Middle Row (Horizontal Center - Row 2)
+    $middleRow = [
+        $cardData['B'][2],
+        $cardData['I'][2],
+        // FREE at center
+        $cardData['G'][2],
+        $cardData['O'][2]
+    ];
+    if (count(array_intersect($middleRow, $markedNumbers)) === count($middleRow)) {
+        $winningPatterns[] = [
+            'id' => 3,
+            'name' => 'Middle Row',
+            'description' => 'Horizontal center line'
+        ];
     }
     
-    // Check diagonal lines (2 diagonals)
-    // Diagonal 1: Top-left to bottom-right
-    $diag1Numbers = [
+    // Pattern 4: Four Corners
+    $fourCorners = [
+        $cardData['B'][0],  // Top-left
+        $cardData['O'][0],  // Top-right
+        $cardData['B'][4],  // Bottom-left
+        $cardData['O'][4]   // Bottom-right
+    ];
+    if (count(array_intersect($fourCorners, $markedNumbers)) === count($fourCorners)) {
+        $winningPatterns[] = [
+            'id' => 4,
+            'name' => 'Four Corners',
+            'description' => 'All four corner cells'
+        ];
+    }
+    
+    // Pattern 5: X Pattern (Both Diagonals)
+    $xPattern = [
+        // Diagonal 1 (top-left to bottom-right)
         $cardData['B'][0],
         $cardData['I'][1],
+        // FREE at center
         $cardData['G'][3],
-        $cardData['O'][4]
-    ];
-    
-    if (count(array_intersect($diag1Numbers, $markedNumbers)) === count($diag1Numbers)) {
-        return true;
-    }
-    
-    // Diagonal 2: Top-right to bottom-left
-    $diag2Numbers = [
+        $cardData['O'][4],
+        // Diagonal 2 (top-right to bottom-left)
         $cardData['O'][0],
         $cardData['G'][1],
         $cardData['I'][3],
         $cardData['B'][4]
     ];
-    
-    if (count(array_intersect($diag2Numbers, $markedNumbers)) === count($diag2Numbers)) {
-        return true;
+    if (count(array_intersect($xPattern, $markedNumbers)) === count($xPattern)) {
+        $winningPatterns[] = [
+            'id' => 5,
+            'name' => 'X Pattern',
+            'description' => 'Both diagonal lines'
+        ];
     }
     
-    return false;
+    // Pattern 6: Frame/Border Pattern (All outer edges)
+    $framePattern = [
+        // Top row
+        $cardData['B'][0], $cardData['I'][0], $cardData['N'][0], $cardData['G'][0], $cardData['O'][0],
+        // Bottom row
+        $cardData['B'][4], $cardData['I'][4], $cardData['N'][4], $cardData['G'][4], $cardData['O'][4],
+        // Left column (excluding corners already counted)
+        $cardData['B'][1], $cardData['B'][2], $cardData['B'][3],
+        // Right column (excluding corners already counted)
+        $cardData['O'][1], $cardData['O'][2], $cardData['O'][3]
+    ];
+    if (count(array_intersect($framePattern, $markedNumbers)) === count($framePattern)) {
+        $winningPatterns[] = [
+            'id' => 6,
+            'name' => 'Frame/Border',
+            'description' => 'All outer edge cells'
+        ];
+    }
+    
+    // Pattern 7: Plus/Cross Pattern (Middle row + Middle column)
+    $plusPattern = [
+        // Middle row (horizontal)
+        $cardData['B'][2],
+        $cardData['I'][2],
+        // FREE at center
+        $cardData['G'][2],
+        $cardData['O'][2],
+        // Middle column (vertical)
+        $cardData['N'][0],
+        $cardData['N'][1],
+        $cardData['N'][3],
+        $cardData['N'][4]
+    ];
+    if (count(array_intersect($plusPattern, $markedNumbers)) === count($plusPattern)) {
+        $winningPatterns[] = [
+            'id' => 7,
+            'name' => 'Plus/Cross',
+            'description' => 'Middle row + middle column'
+        ];
+    }
+    
+    return [
+        'has_win' => count($winningPatterns) > 0,
+        'patterns' => $winningPatterns,
+        'pattern_count' => count($winningPatterns)
+    ];
+}
+
+/**
+ * Legacy function for backward compatibility
+ * Returns true if any pattern wins
+ */
+function checkBingoWinLegacy(array $cardData, array $markedNumbers): bool {
+    $result = checkBingoWin($cardData, $markedNumbers);
+    return $result['has_win'];
 }
 
 /**

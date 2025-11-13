@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once 'config/database.php';
+require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 
 // Check if user is logged in

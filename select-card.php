@@ -4,6 +4,7 @@ require_once 'config/game_functions.php';
 require_once 'config/confirm_card_functions.php';
 require_once 'config/timer_system.php';
 require_once 'config/card_functions.php';
+require_once 'config/pregenerated_card_functions.php';
 
 // Check if user is logged in
 if (!isLoggedIn()) {
@@ -82,13 +83,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             case 'confirm_selection':
                 $selectedNumber = (int)$_POST['number'];
                 
-                // Allow users to select different numbers even if they have a confirmed card
-                // The confirmed card will be replaced with the new selection
+                // Validate card number range (1-150)
+                if (!isValidCardNumber($selectedNumber)) {
+                    echo json_encode(['success' => false, 'message' => 'Invalid card number. Please select 1-150.']);
+                    exit;
+                }
                 
-                // Generate proper card data for the selected number to validate
-                $cardData = generateProperBingoCard($selectedNumber);
+                // Fetch pre-generated card data from database
+                $cardData = getPregeneratedCardData($selectedNumber);
                 if (!$cardData) {
-                    echo json_encode(['success' => false, 'message' => 'Failed to generate card data']);
+                    echo json_encode(['success' => false, 'message' => 'Card not found in database. Please contact support.']);
                     exit;
                 }
                 
@@ -105,6 +109,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             case 'auto_confirm_selection':
                 $selectedNumber = (int)$_POST['number'];
                 
+                // Validate card number range (1-150)
+                if (!isValidCardNumber($selectedNumber)) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => 'Invalid card number. Please select between 1-150.'
+                    ]);
+                    exit;
+                }
+                
                 // Check if timer has expired
                 $currentTimer = getSynchronizedTimer($gameId);
                 if ($currentTimer['time_remaining'] <= 0) {
@@ -116,7 +129,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     exit;
                 }
                 
-                // Check if card exists for this selected number
+                // Fetch pre-generated card from database
+                $pregeneratedCard = getPregeneratedCardData($selectedNumber);
+                if (!$pregeneratedCard) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => "Card #$selectedNumber not found in database. Please contact support."
+                    ]);
+                    exit;
+                }
+                
+                // Check if user already confirmed this card for this game
                 $existingCard = getCardBySelectedNumber($gameId, $selectedNumber);
                 
                 if ($existingCard) {
@@ -124,15 +147,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $confirmationTime = 45;
                     echo json_encode([
                         'success' => true, 
-                        'message' => "Card found for number $selectedNumber!",
+                        'message' => "Card #$selectedNumber found!",
                         'redirect_url' => "display-card.php?game=$gameId&stake=$cardPrice&possiblewin=$possibleWin&number=$selectedNumber&time=$confirmationTime&card_id=" . $existingCard['id']
                     ]);
                 } else {
-                    // No card exists, generate a new one and redirect to confirmation
+                    // Redirect to confirmation page with pre-generated card
                     $confirmationTime = 45;
                     echo json_encode([
                         'success' => true, 
-                        'message' => "New card will be generated for number $selectedNumber",
+                        'message' => "Card #$selectedNumber ready for confirmation",
                         'redirect_url' => "confirm-card.php?game=$gameId&stake=$cardPrice&possiblewin=$possibleWin&number=$selectedNumber&time=$confirmationTime"
                     ]);
                 }
@@ -179,6 +202,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         'success' => true,
                         'has_confirmed_cards' => $hasConfirmedCards,
                         'card_count' => $result['card_count']
+                    ]);
+                } catch (Exception $e) {
+                    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+                }
+                exit;
+                
+            case 'get_confirmed_cards_for_shading':
+                // Get all confirmed cards for shading (current user green, others blue)
+                try {
+                    $confirmedCards = getConfirmedCardsForGame($gameId);
+                    $currentUserConfirmed = [];
+                    $otherUsersConfirmed = [];
+                    
+                    foreach ($confirmedCards as $card) {
+                        if ($card['user_id'] == $currentUser['id']) {
+                            $currentUserConfirmed[] = $card['selected_number'];
+                        } else {
+                            $otherUsersConfirmed[] = $card['selected_number'];
+                        }
+                    }
+                    
+                    echo json_encode([
+                        'success' => true,
+                        'current_user_confirmed' => $currentUserConfirmed,
+                        'other_users_confirmed' => $otherUsersConfirmed
                     ]);
                 } catch (Exception $e) {
                     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
@@ -588,12 +636,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         .number-btn.current-user-selected {
-            background: linear-gradient(135deg, var(--accent-green), #10b981);
+            background: linear-gradient(135deg, var(--accent-green), #16a34a);
             color: white;
-            font-weight: 600;
+            font-weight: 700;
             border-color: var(--accent-green);
-            box-shadow: 0 4px 16px rgba(34, 197, 94, 0.5);
+            box-shadow: 0 4px 16px rgba(34, 197, 94, 0.6);
             position: relative;
+            transform: scale(1.05);
+            animation: confirmedPulse 2s infinite;
         }
 
         .number-btn.current-user-selected::after {
@@ -605,13 +655,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             font-weight: bold;
         }
 
+        .number-btn.current-user-selected::before {
+            content: 'CONFIRMED';
+            position: absolute;
+            bottom: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 8px;
+            font-weight: 600;
+            color: var(--accent-green);
+            background: rgba(34, 197, 94, 0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+            white-space: nowrap;
+        }
+
+        @keyframes confirmedPulse {
+            0%, 100% { 
+                box-shadow: 0 4px 16px rgba(34, 197, 94, 0.6);
+                transform: scale(1.05);
+            }
+            50% { 
+                box-shadow: 0 6px 20px rgba(34, 197, 94, 0.8);
+                transform: scale(1.08);
+            }
+        }
+
         .number-btn.other-selected {
             background: linear-gradient(135deg, var(--accent-blue), #2563eb);
             color: white;
-            opacity: 0.8;
+            font-weight: 600;
+            opacity: 0.85;
             border-color: var(--accent-blue);
             pointer-events: none;
             position: relative;
+            transform: scale(1.03);
+            box-shadow: 0 4px 16px rgba(59, 130, 246, 0.4);
         }
 
         .number-btn.other-selected::after {
@@ -620,6 +699,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             top: 2px;
             right: 2px;
             font-size: 8px;
+        }
+
+        .number-btn.other-selected::before {
+            content: 'TAKEN';
+            position: absolute;
+            bottom: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 8px;
+            font-weight: 600;
+            color: var(--accent-blue);
+            background: rgba(59, 130, 246, 0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+            white-space: nowrap;
         }
 
         /* Action Buttons */
@@ -1651,6 +1745,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         // Single number selection with automatic redirect
         function selectNumber(button, number) {
+            // Check if button is disabled (confirmed card)
+            if (button.disabled || button.style.pointerEvents === 'none') {
+                if (button.classList.contains('current-user-selected')) {
+                    showNotification('You have already confirmed this card!', 'info');
+                } else if (button.classList.contains('other-selected')) {
+                    showNotification('This card has been taken by another player!', 'error');
+                }
+                return;
+            }
+            
             // Clear any previous selection
             document.querySelectorAll('.number-btn.selected').forEach(btn => {
                 btn.classList.remove('selected');
@@ -1759,8 +1863,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             });
         }
 
-        // Load current user's and other players' selections
+        // Load current user's and other players' selections and confirmed cards
         function loadOtherSelections() {
+            // Load regular selections
             fetch('select-card.php', {
                 method: 'POST',
                 headers: {
@@ -1799,6 +1904,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             })
             .catch(error => {
                 console.error('Error loading selections:', error);
+            });
+            
+            // Load confirmed cards for permanent shading
+            loadConfirmedCardsForShading();
+        }
+        
+        // Load confirmed cards for shading (green for current user, blue for others)
+        function loadConfirmedCardsForShading() {
+            fetch('select-card.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: 'action=get_confirmed_cards_for_shading'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Apply permanent green shading to current user's confirmed cards
+                    if (data.current_user_confirmed) {
+                        data.current_user_confirmed.forEach(number => {
+                            const button = document.querySelector(`.number-btn:nth-child(${number})`);
+                            if (button) {
+                                button.classList.add('current-user-selected');
+                                // Disable interaction with confirmed cards
+                                button.style.pointerEvents = 'none';
+                                button.style.cursor = 'not-allowed';
+                            }
+                        });
+                    }
+                    
+                    // Apply permanent blue shading to other users' confirmed cards
+                    if (data.other_users_confirmed) {
+                        data.other_users_confirmed.forEach(number => {
+                            const button = document.querySelector(`.number-btn:nth-child(${number})`);
+                            if (button) {
+                                button.classList.add('other-selected');
+                                // Disable interaction with taken cards
+                                button.style.pointerEvents = 'none';
+                                button.style.cursor = 'not-allowed';
+                            }
+                        });
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error loading confirmed cards for shading:', error);
             });
         }
 
@@ -1906,6 +2058,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         document.addEventListener('DOMContentLoaded', function() {
             generateNumbers();
             
+            // Load confirmed cards for shading immediately
+            loadConfirmedCardsForShading();
+            
             // Check if returning from confirm-card page with success
             const urlParams = new URLSearchParams(window.location.search);
             const confirmedNumber = urlParams.get('confirmed');
@@ -1913,6 +2068,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 showNotification(`Card #${confirmedNumber} confirmed successfully! You can select another number.`, 'success');
                 // Clean URL
                 window.history.replaceState({}, document.title, window.location.pathname);
+                // Reload confirmed cards after returning
+                setTimeout(loadConfirmedCardsForShading, 500);
             }
             
             // Check if game is starting (timer expired on page load)
@@ -1933,6 +2090,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             
             // Refresh other players' selections every 3 seconds
             setInterval(loadOtherSelections, 3000);
+            
+            // Refresh confirmed cards every 5 seconds
+            setInterval(loadConfirmedCardsForShading, 5000);
             
             // Load user's existing selection if any
             <?php if ($userSelectedNumber): ?>

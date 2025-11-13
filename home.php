@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once 'config/maintenance_check.php';
 
 // Check if user is logged in
 if (!isLoggedIn()) {
@@ -541,17 +542,24 @@ $balance = $userWallet['balance'] ?? 0.00;
         }
 
         @media (max-width: 768px) {
-            /* Show mobile elements */
+             /* Show mobile elements */
             .mobile-header,
-            .mobile-greeting,
-            .mobile-games-section,
-            .mobile-leaderboard-link,
-            .mobile-bottom-nav {
-                display: block;
-            }
-
             .mobile-bottom-nav {
                 display: flex;
+            }
+
+            /* Remove scrollbar */
+            html, body {
+                overflow-x: hidden;
+                -ms-overflow-style: none;
+                scrollbar-width: none;
+            }
+
+            html::-webkit-scrollbar,
+            body::-webkit-scrollbar {
+                display: none;
+                width: 0;
+                height: 0;
             }
 
             /* Mobile Header */
@@ -560,10 +568,10 @@ $balance = $userWallet['balance'] ?? 0.00;
                 top: 0;
                 left: 0;
                 right: 0;
-                background: linear-gradient(135deg, #1e3a5f, #2d4a6f);
+                background: #1e3a5f;
                 z-index: 999;
                 padding: 16px 20px;
-                box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
@@ -588,10 +596,11 @@ $balance = $userWallet['balance'] ?? 0.00;
             }
             
             .mobile-balance-display {
-                font-family: 'Poppins', sans-serif;
+                font-family: 'Inter', sans-serif;
                 font-size: 18px;
                 font-weight: 700;
                 color: white;
+                letter-spacing: 0.5px;
             }
             
             .mobile-header-right {
@@ -636,17 +645,22 @@ $balance = $userWallet['balance'] ?? 0.00;
                 border: 2px solid rgba(255, 255, 255, 0.3);
             }
             
+            /* Hide desktop header */
+            header {
+                display: none;
+            }
+
             /* Side Drawer Menu */
             .side-drawer {
                 position: fixed;
                 top: 0;
                 left: -280px;
-                width: 280px;
+                width: 223px;
                 height: 100vh;
-                background: linear-gradient(135deg, #1e3a5f, #172a45);
+                background: #172a45;
                 z-index: 2001;
-                padding: 80px 0 20px 0;
-                box-shadow: 4px 0 20px rgba(0, 0, 0, 0.5);
+                padding: 102px 0 20px 0;
+                box-shadow: 0px 0px 1px rgba(23, 26, 31, 0.05), 0px 0px 2px rgba(23, 26, 31, 0.08);
                 transition: left 0.3s ease;
                 overflow-y: auto;
                 display: block;
@@ -673,28 +687,48 @@ $balance = $userWallet['balance'] ?? 0.00;
             }
             
             .drawer-menu-item {
+                padding: 16px 24px;
                 display: flex;
                 align-items: center;
-                gap: 16px;
-                padding: 16px 24px;
-                color: rgba(255, 255, 255, 0.7);
+                justify-content: left;
+                color: #565d6d;
+                background: transparent;
                 text-decoration: none;
-                font-size: 16px;
-                font-weight: 500;
-                transition: all 0.3s ease;
-                border-left: 3px solid transparent;
+                font-family: 'Inter', sans-serif;
+                font-size: 14px;
+                line-height: 22px;
+                font-weight: 400;
+                gap: 8px;
+                cursor: pointer;
+                white-space: nowrap;
+                border: none;
+                width: 100%;
+                position: relative;
+                transition: all 0.2s ease;
             }
             
             .drawer-menu-item:hover,
             .drawer-menu-item.active {
-                background: rgba(34, 197, 94, 0.1);
-                color: var(--accent-green);
-                border-left-color: var(--accent-green);
+                font-weight: 700;
+                color: #193ce6;
+                background: transparent;
+            }
+            
+            .drawer-menu-item.active::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 4px;
+                height: 100%;
+                background: #193ce6;
+                border-radius: 0;
             }
             
             .drawer-menu-item i {
-                font-size: 18px;
                 width: 24px;
+                height: 24px;
+                font-size: 18px;
                 text-align: center;
             }
             
@@ -704,10 +738,58 @@ $balance = $userWallet['balance'] ?? 0.00;
                 margin: 12px 24px;
             }
             
-            /* Hide desktop header */
-            header {
+            /* Mobile Bottom Navigation */
+            .mobile-bottom-nav {
+                position: fixed;
+                bottom: 8px;
+                left: 8px;
+                right: 8px;
+                background: #172a45;
+                z-index: 1000;
+                padding: 16px 0;
+                border-radius: 16px;
+                box-shadow: 0px 0px 1px rgba(23, 26, 31, 0.05), 0px 0px 2px rgba(23, 26, 31, 0.08);
+                display: flex;
+                justify-content: space-around;
+                align-items: center;
+            }
+            
+            .mobile-nav-item {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                padding: 2px 19.3px;
+                flex: 1 1 0px;
+                background: transparent;
+                border: none;
+                transition: all 0.2s ease;
+                position: relative;
+                text-decoration: none;
+                cursor: pointer;
+            }
+            
+            .mobile-nav-item.active .mobile-nav-icon {
+                color: #22c55e;
+            }
+            
+            .mobile-nav-icon {
+                width: 24px;
+                height: 24px;
+                font-size: 24px;
+                color: #565d6d;
+                transition: color 0.2s ease;
+                fill: currentColor;
+            }
+            
+            .mobile-nav-item:hover .mobile-nav-icon {
+                color: rgba(255, 255, 255, 0.8);
+            }
+            
+            .mobile-nav-text {
                 display: none;
             }
+            
             
             /* Mobile Greeting Section */
             .mobile-greeting {
@@ -808,61 +890,148 @@ $balance = $userWallet['balance'] ?? 0.00;
                 font-size: 20px;
             }
             
-            /* Mobile Bottom Navigation */
-            .mobile-bottom-nav {
+            /* Side Drawer Menu */
+            .side-drawer {
                 position: fixed;
-                bottom: 0;
+                top: 0;
+                left: -280px;
+                width: 223px;
+                height: 100vh;
+                background: #172a45;
+                z-index: 2001;
+                padding: 102px 0 20px 0;
+                box-shadow: 0px 0px 1px rgba(23, 26, 31, 0.05), 0px 0px 2px rgba(23, 26, 31, 0.08);
+                transition: left 0.3s ease;
+                overflow-y: auto;
+                display: block;
+            }
+            
+            .side-drawer.open {
+                left: 0;
+            }
+            
+            .drawer-overlay {
+                position: fixed;
+                top: 0;
                 left: 0;
                 right: 0;
-                background: linear-gradient(135deg, #1e3a5f, #2d4a6f);
+                bottom: 0;
+                background: rgba(0, 0, 0, 0.7);
+                z-index: 2000;
+                display: none;
+                backdrop-filter: blur(2px);
+            }
+            
+            .drawer-overlay.active {
+                display: block;
+            }
+            
+            .drawer-menu-item {
+                padding: 16px 24px;
+                display: flex;
+                align-items: center;
+                justify-content: left;
+                color: #565d6d;
+                background: transparent;
+                text-decoration: none;
+                font-family: 'Inter', sans-serif;
+                font-size: 14px;
+                line-height: 22px;
+                font-weight: 400;
+                gap: 8px;
+                cursor: pointer;
+                white-space: nowrap;
+                border: none;
+                width: 100%;
+                position: relative;
+                transition: all 0.2s ease;
+            }
+            
+            .drawer-menu-item:hover,
+            .drawer-menu-item.active {
+                font-weight: 700;
+                color: #193ce6;
+                background: transparent;
+            }
+            
+            .drawer-menu-item.active::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 4px;
+                height: 100%;
+                background: #193ce6;
+                border-radius: 0;
+            }
+            
+            .drawer-menu-item i {
+                width: 24px;
+                height: 24px;
+                font-size: 18px;
+                text-align: center;
+            }
+            
+            .drawer-divider {
+                height: 1px;
+                background: rgba(255, 255, 255, 0.1);
+                margin: 12px 24px;
+            }
+            
+            .mobile-bottom-nav {
+                position: fixed;
+                bottom: 8px;
+                left: 8px;
+                right: 8px;
+                background: #172a45;
                 z-index: 1000;
-                padding: 30px 20px;
-                padding-bottom: max(40px, env(safe-area-inset-bottom));
-                box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.3);
+                padding: 16px 0;
+                border-radius: 16px;
+                box-shadow: 0px 0px 1px rgba(23, 26, 31, 0.05), 0px 0px 2px rgba(23, 26, 31, 0.08);
                 display: flex;
                 justify-content: space-around;
                 align-items: center;
-                backdrop-filter: blur(10px);
             }
-
+            
             .mobile-nav-item {
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                gap: 4px;
-                padding: 0;
+                justify-content: center;
+                padding: 2px 19.3px;
+                flex: 1 1 0px;
                 background: transparent;
                 border: none;
-                min-width: 60px;
-                transition: all 0.3s ease;
+                transition: all 0.2s ease;
                 position: relative;
                 text-decoration: none;
+                cursor: pointer;
             }
-
+            
             .mobile-nav-item.active .mobile-nav-icon {
-                color: var(--accent-green);
+                color: #22c55e;
             }
-
-            .mobile-nav-item.balance-nav-item {
-                background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
-                border-color: rgba(251, 191, 36, 0.3);
+            
+            .mobile-nav-icon {
+                width: 24px;
+                height: 24px;
+                font-size: 24px;
+                color: #565d6d;
+                transition: color 0.2s ease;
             }
-
-            .mobile-nav-item.balance-nav-item:hover {
-                background: linear-gradient(135deg, #f59e0b, #d97706);
-                box-shadow: 0 4px 16px rgba(251, 191, 36, 0.3);
+            
+            .mobile-nav-item:hover .mobile-nav-icon {
+                color: rgba(255, 255, 255, 0.8);
             }
-
-            .mobile-nav-item.balance-nav-item.active {
-                background: linear-gradient(135deg, #f59e0b, #d97706);
-                box-shadow: 0 4px 16px rgba(251, 191, 36, 0.4);
+            
+            .mobile-nav-text {
+                display: none;
             }
-
-            /* Hide desktop content on mobile */
-            main .content-container {
-                display: none !important;
+            
+            .mobile-nav-item.active .mobile-nav-text {
+                color: white;
             }
-
+            
             /* Remove scrollbar */
             html, body {
                 overflow-x: hidden;
@@ -1127,7 +1296,7 @@ $balance = $userWallet['balance'] ?? 0.00;
         </nav>
     </header>
 
-    <!-- Mobile Header -->
+   <!-- Mobile Header -->
     <div class="mobile-header">
         <!-- Left Side -->
         <div class="mobile-header-left">
@@ -1183,26 +1352,10 @@ $balance = $userWallet['balance'] ?? 0.00;
     <!-- Mobile Greeting Section -->
     <div class="mobile-greeting">
         <div class="greeting-text">Hi, <?php echo htmlspecialchars($currentUser['username'] ?? 'User'); ?></div>
-        <div class="greeting-subtext">fetch current user</div>
+        <div class="greeting-subtext">Welcome to Netsa Bingo game as a the name we are free for anything</div>
     </div>
 
-    <!-- Mobile Game Cards -->
-    <div class="mobile-games-section">
-        <div class="mobile-game-card">
-            <h2 class="mobile-game-title">Netsa Bingo</h2>
-            <p class="mobile-game-subtitle">Play and win big</p>
-            <button class="mobile-play-btn" onclick="playGame()">
-                Play Now
-            </button>
-        </div>
-        <div class="mobile-game-card">
-            <h2 class="mobile-game-title">Casino Game</h2>
-            <p class="mobile-game-subtitle">Try your luck</p>
-            <button class="mobile-play-btn" onclick="playCasino()">
-                Play Now
-            </button>
-        </div>
-    </div>
+   
 
     <!-- Mobile Leaderboard Link -->
     <div class="mobile-leaderboard-link">
@@ -1247,33 +1400,33 @@ $balance = $userWallet['balance'] ?? 0.00;
         </div>
     </main>
 
-    <!-- Mobile Bottom Navigation -->
     <nav class="mobile-bottom-nav" role="navigation" aria-label="Mobile navigation">
         <!-- Home -->
-        <a href="home.php" class="mobile-nav-item active" aria-label="Home" aria-current="page">
+        <a href="home.php" class="mobile-nav-item" style="color: green" aria-label="Home">
             <i class="fas fa-home mobile-nav-icon" aria-hidden="true"></i>
         </a>
 
-        <!-- Leaderboard -->
+        <!-- Trophy -->
         <a href="leaderboard.php" class="mobile-nav-item" aria-label="Leaderboard">
             <i class="fas fa-trophy mobile-nav-icon" aria-hidden="true"></i>
         </a>
 
-        <!-- Game -->
-        <a href="game.php" class="mobile-nav-item" aria-label="Game">
-            <i class="fas fa-gamepad mobile-nav-icon" aria-hidden="true"></i>
+        <!-- Chart/Stats -->
+        <a href="game.php" class="mobile-nav-item active" aria-label="Game" aria-current="page">
+            <i class="fas fa-chart-line mobile-nav-icon" aria-hidden="true"></i>
         </a>
 
-        <!-- Gift/Referral -->
+        <!-- Gift -->
         <a href="referrals.php" class="mobile-nav-item" aria-label="Referrals">
             <i class="fas fa-gift mobile-nav-icon" aria-hidden="true"></i>
         </a>
 
-        <!-- Contact -->
+        <!-- Phone -->
         <a href="contact.php" class="mobile-nav-item" aria-label="Contact">
             <i class="fas fa-phone mobile-nav-icon" aria-hidden="true"></i>
         </a>
     </nav>
+
 
     <script>
         // Profile Dropdown Toggle

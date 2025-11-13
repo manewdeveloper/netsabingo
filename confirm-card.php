@@ -4,6 +4,7 @@ require_once 'config/database.php';
 require_once 'config/game_functions.php';
 require_once 'config/confirm_card_functions.php';
 require_once 'config/card_functions.php';
+require_once 'config/pregenerated_card_functions.php';
 
 // Security headers
 header('X-Content-Type-Options: nosniff');
@@ -152,10 +153,17 @@ if (!$game) {
 // Allow users to confirm different cards even if they have a confirmed card
 // The existing confirmed card will be replaced with the new selection
 
-// Generate card data for preview using the function from confirm_card_functions.php
-$cardData = generateProperBingoCard($selectedNumber);
+// Fetch pre-generated card data from database
+$cardData = getPregeneratedCardData($selectedNumber);
 if (!$cardData) {
-    echo "<h1>Error</h1><p>Failed to generate card data.</p>";
+    echo "<!DOCTYPE html><html><head><title>Card Not Found</title>";
+    echo "<style>body{font-family:Arial,sans-serif;background:#0a192f;color:white;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;}.container{text-align:center;padding:40px;background:rgba(23,42,69,0.8);border-radius:16px;border:1px solid rgba(255,255,255,0.1);}.title{color:#ef4444;font-size:32px;margin-bottom:20px;}.message{font-size:18px;margin-bottom:30px;}.btn{background:#22c55e;color:white;padding:12px 24px;border:none;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;margin:5px;}.btn:hover{background:#16a34a;}</style></head><body>";
+    echo "<div class='container'>";
+    echo "<h1 class='title'>❌ Card Not Found</h1>";
+    echo "<p class='message'>Card #$selectedNumber could not be found in the database.</p>";
+    echo "<p style='font-size:14px;color:#94a3b8;margin-bottom:20px;'>Please contact support or select a different card.</p>";
+    echo "<a href='select-card.php' class='btn'>🎯 Select Different Card</a>";
+    echo "</div></body></html>";
     exit();
 }
 
@@ -434,129 +442,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
         main {
             margin-top: 76px;
             min-height: calc(100vh - 76px);
-            max-width: 1000px;
+            max-width: 1200px;
             margin-left: auto;
             margin-right: auto;
-            padding: 40px;
+            padding: 40px 20px;
         }
 
-        /* Confirmed Cards Section */
-        .confirmed-cards-section {
-            background: var(--bg-secondary);
-            border-radius: 16px;
-            padding: 30px;
+        /* Confirmation Container */
+        .confirmation-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
             margin-bottom: 30px;
-            box-shadow: var(--shadow-card);
         }
 
-        .section-subtitle {
-            font-size: 20px;
-            font-weight: 600;
-            color: var(--accent-green);
-            margin-bottom: 20px;
-            text-align: center;
-        }
-
-        .confirmed-cards-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-            gap: 20px;
-        }
-
-        .mini-card {
-            background: rgba(255, 255, 255, 0.05);
-            border: 2px solid var(--accent-green);
-            border-radius: 12px;
-            padding: 15px;
-            transition: all 0.3s ease;
-        }
-
-        .mini-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 8px 24px rgba(34, 197, 94, 0.3);
-        }
-
-        .mini-card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .mini-card-number {
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--accent-green);
-        }
-
-        .mini-card-price {
-            font-size: 12px;
-            color: var(--text-secondary);
-        }
-
-        .mini-bingo-grid {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 3px;
-            background: var(--bg-tertiary);
-            padding: 8px;
-            border-radius: 8px;
-        }
-
-        .mini-bingo-cell {
-            background: var(--bg-cell);
-            border: 1px solid #e2e8f0;
-            border-radius: 4px;
-            height: 28px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 10px;
-            font-weight: 600;
-            color: var(--text-cell);
-        }
-
-        .mini-bingo-cell.free {
-            background: var(--bg-free);
-            color: white;
-            font-size: 9px;
-        }
-
-        /* Digital Clock Timer */
+        /* Enhanced Timer Section */
         .timer-container {
             background: linear-gradient(135deg, #1e3a5f, #172a45);
-            border-radius: 16px;
-            padding: 30px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
             text-align: center;
-            margin-bottom: 40px;
             border: 2px solid rgba(34, 197, 94, 0.3);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .timer-container::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(34, 197, 94, 0.1), transparent);
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
         }
 
         .timer-title {
-            font-size: 18px;
+            font-size: 20px;
             color: var(--text-secondary);
-            margin-bottom: 15px;
+            margin-bottom: 20px;
             text-transform: uppercase;
-            letter-spacing: 2px;
+            letter-spacing: 3px;
+            font-weight: 600;
         }
 
         .digital-timer {
             font-family: 'Courier New', monospace;
-            font-size: 48px;
-            font-weight: 700;
+            font-size: 56px;
+            font-weight: 800;
             color: var(--accent-green);
-            text-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
-            margin-bottom: 10px;
-            letter-spacing: 8px;
+            text-shadow: 0 0 30px rgba(34, 197, 94, 0.6);
+            margin-bottom: 15px;
+            letter-spacing: 10px;
+            position: relative;
+            z-index: 1;
         }
 
         .timer-seconds {
-            font-size: 20px;
+            font-size: 22px;
             color: var(--text-secondary);
             font-weight: 500;
+            position: relative;
+            z-index: 1;
         }
 
         .timer-warning {
@@ -564,8 +518,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
         }
 
         @keyframes pulse {
-            0%, 100% { color: var(--accent-green); }
-            50% { color: var(--accent-orange); }
+            0%, 100% { 
+                color: var(--accent-green);
+                text-shadow: 0 0 30px rgba(34, 197, 94, 0.6);
+            }
+            50% { 
+                color: var(--accent-orange);
+                text-shadow: 0 0 30px rgba(243, 195, 0, 0.6);
+            }
         }
 
         .timer-danger {
@@ -574,245 +534,329 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
         }
 
         @keyframes pulse-danger {
-            0%, 100% { color: var(--accent-red); }
-            50% { color: var(--accent-orange); }
+            0%, 100% { 
+                color: var(--accent-red);
+                text-shadow: 0 0 30px rgba(239, 68, 68, 0.8);
+            }
+            50% { 
+                color: var(--accent-orange);
+                text-shadow: 0 0 30px rgba(243, 195, 0, 0.8);
+            }
         }
 
-        /* Card Preview Section */
+        /* Enhanced Card Preview Section */
         .card-preview-section {
             background: var(--bg-secondary);
-            border-radius: 16px;
-            padding: 30px;
-            box-shadow: var(--shadow-card);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+
+        .card-preview-section::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--accent-green), var(--accent-blue), var(--accent-orange));
+            border-radius: 20px 20px 0 0;
         }
 
         .section-title {
-            font-size: 28px;
-            font-weight: 700;
+            font-size: 32px;
+            font-weight: 800;
             color: var(--text-primary);
-            margin-bottom: 20px;
+            margin-bottom: 25px;
             text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            position: relative;
+        }
+
+        .section-title::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 3px;
+            background: var(--accent-green);
+            border-radius: 2px;
         }
 
         .card-info {
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 12px;
-            padding: 20px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 25px;
             margin-bottom: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
 
         .info-row {
             display: flex;
             justify-content: space-between;
-            margin-bottom: 12px;
-            font-size: 16px;
+            margin-bottom: 15px;
+            font-size: 18px;
+            align-items: center;
         }
 
         .info-label {
             color: var(--text-secondary);
+            font-weight: 500;
         }
 
         .info-value {
             color: var(--text-primary);
-            font-weight: 600;
-        }
-
-        /* Bingo Card */
-        .bingo-card {
-            background: var(--bg-card);
-            border-radius: 16px;
-            padding: 24px;
-            box-shadow: var(--shadow-card);
-        }
-
-        .bingo-letters {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 8px;
-            margin-bottom: 16px;
-        }
-
-        .bingo-letter {
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            font-weight: 700;
             font-size: 20px;
-            font-weight: 700;
-            color: white;
-            margin: 0 auto;
         }
 
-        .letter-b { background: var(--accent-green); }
-        .letter-i { background: var(--accent-orange); }
-        .letter-n { background: var(--accent-red); }
-        .letter-g { background: var(--accent-green); }
-        .letter-o { background: var(--accent-red); }
-
-        .bingo-grid {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 8px;
-            background: var(--bg-secondary);
-            padding: 16px;
-            border-radius: 12px;
+        .info-value.highlight {
+            color: var(--accent-green);
+            text-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
         }
 
-        .bingo-cell {
-            background: var(--bg-cell);
-            border: 2px solid #e2e8f0;
-            border-radius: 8px;
-            height: 50px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--text-cell);
-        }
-
-        .bingo-cell.free {
-            background: var(--bg-free);
-            color: white;
-            font-size: 18px;
-            font-weight: 700;
-        }
-
-        /* Confirmation Section */
+        /* Enhanced Confirmation Section */
         .confirmation-section {
             background: var(--bg-secondary);
-            border-radius: 16px;
-            padding: 30px;
-            box-shadow: var(--shadow-card);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+
+        .confirmation-section::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--accent-red), var(--accent-orange));
+            border-radius: 20px 20px 0 0;
         }
 
         .warning-box {
-            background: rgba(239, 68, 68, 0.1);
-            border: 1px solid var(--accent-red);
-            border-radius: 12px;
-            padding: 20px;
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(220, 38, 38, 0.1));
+            border: 2px solid var(--accent-red);
+            border-radius: 16px;
+            padding: 25px;
             margin-bottom: 30px;
+            position: relative;
+        }
+
+        .warning-box::before {
+            content: '⚠️';
+            position: absolute;
+            top: -15px;
+            left: 20px;
+            font-size: 30px;
+            background: var(--bg-secondary);
+            padding: 0 10px;
         }
 
         .warning-title {
             color: var(--accent-red);
-            font-size: 18px;
-            font-weight: 600;
-            margin-bottom: 10px;
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 15px;
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
         }
 
         .warning-text {
             color: var(--text-secondary);
-            font-size: 14px;
-            line-height: 1.5;
+            font-size: 16px;
+            line-height: 1.6;
         }
 
         .terms-list {
             list-style: none;
-            margin-top: 15px;
+            margin-top: 20px;
         }
 
         .terms-list li {
             color: var(--text-secondary);
-            font-size: 14px;
-            margin-bottom: 8px;
-            padding-left: 20px;
+            font-size: 15px;
+            margin-bottom: 12px;
+            padding-left: 25px;
             position: relative;
+            line-height: 1.5;
         }
 
         .terms-list li:before {
-            content: "•";
-            color: var(--accent-red);
+            content: "🔸";
             position: absolute;
             left: 0;
+            color: var(--accent-red);
         }
 
-        /* Form */
+        /* Enhanced Form Elements */
         .confirmation-form {
-            margin-top: 30px;
+            margin-top: 40px;
         }
 
         .checkbox-group {
-            margin-bottom: 20px;
+            margin-bottom: 30px;
         }
 
         .checkbox-wrapper {
             display: flex;
             align-items: flex-start;
-            gap: 12px;
-            margin-bottom: 15px;
+            gap: 15px;
+            margin-bottom: 20px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .checkbox-wrapper:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
         }
 
         .checkbox-wrapper input[type="checkbox"] {
-            margin-top: 2px;
-            width: 18px;
-            height: 18px;
+            margin-top: 3px;
+            width: 20px;
+            height: 20px;
             accent-color: var(--accent-green);
+            cursor: pointer;
         }
 
         .checkbox-label {
             color: var(--text-secondary);
-            font-size: 14px;
-            line-height: 1.5;
+            font-size: 15px;
+            line-height: 1.6;
             cursor: pointer;
+            font-weight: 500;
         }
 
         .error-message {
-            background: rgba(239, 68, 68, 0.1);
-            border: 1px solid var(--accent-red);
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(220, 38, 38, 0.1));
+            border: 2px solid var(--accent-red);
             color: var(--accent-red);
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            font-size: 14px;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            font-size: 15px;
+            font-weight: 500;
+            position: relative;
+        }
+
+        .error-message::before {
+            content: '❌';
+            position: absolute;
+            top: -10px;
+            left: 15px;
+            font-size: 20px;
+            background: var(--bg-secondary);
+            padding: 0 5px;
         }
 
         .button-group {
             display: flex;
-            gap: 16px;
-            margin-top: 30px;
+            gap: 20px;
+            margin-top: 40px;
         }
 
         .btn {
-            padding: 16px 32px;
+            padding: 20px 40px;
             border: none;
-            border-radius: 12px;
-            font-size: 16px;
-            font-weight: 600;
+            border-radius: 16px;
+            font-size: 18px;
+            font-weight: 700;
             cursor: pointer;
             transition: all 0.3s ease;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 1.5px;
             flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .btn:hover::before {
+            left: 100%;
         }
 
         .btn-confirm {
-            background: var(--bg-button);
+            background: linear-gradient(135deg, var(--bg-button), #16a34a);
             color: white;
-            box-shadow: 0 4px 16px rgba(34, 197, 94, 0.3);
+            box-shadow: 0 8px 24px rgba(34, 197, 94, 0.4);
+            border: 2px solid rgba(34, 197, 94, 0.3);
         }
 
         .btn-confirm:hover {
-            background: var(--bg-button-hover);
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(34, 197, 94, 0.4);
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 32px rgba(34, 197, 94, 0.6);
+        }
+
+        .btn-confirm:active {
+            transform: translateY(-1px);
         }
 
         .btn-cancel {
-            background: var(--bg-cancel);
+            background: linear-gradient(135deg, var(--bg-cancel), #dc2626);
             color: white;
-            box-shadow: 0 4px 16px rgba(239, 68, 68, 0.3);
+            box-shadow: 0 8px 24px rgba(239, 68, 68, 0.4);
+            border: 2px solid rgba(239, 68, 68, 0.3);
         }
 
         .btn-cancel:hover {
-            background: var(--bg-cancel-hover);
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+            background: linear-gradient(135deg, #dc2626, #b91c1c);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 32px rgba(239, 68, 68, 0.6);
+        }
+
+        .btn-cancel:active {
+            transform: translateY(-1px);
+        }
+
+        /* Success State */
+        .success-message {
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(22, 163, 74, 0.1));
+            border: 2px solid var(--accent-green);
+            color: var(--accent-green);
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            font-size: 15px;
+            font-weight: 600;
+            text-align: center;
+            position: relative;
+        }
+
+        .success-message::before {
+            content: '✅';
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 20px;
+            background: var(--bg-secondary);
+            padding: 0 5px;
         }
 
         /* Responsive Design */

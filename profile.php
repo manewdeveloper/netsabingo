@@ -5,6 +5,7 @@ ini_set('display_errors', 1);
 
 // Enhanced security and performance
 require_once 'config/database.php';
+require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 require_once 'config/enhanced_functions.php';
 

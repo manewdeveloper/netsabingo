@@ -7,6 +7,7 @@
 
 // Include database configuration
 require_once 'config/database.php';
+require_once 'config/maintenance_check.php';
 
 // Get current user if logged in
 $currentUser = getCurrentUser();

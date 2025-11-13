@@ -119,7 +119,7 @@ function getMenuIcon($icon) {
                                 </a>
                             </li>
                             <li>
-                                <a href="user-activity.php" class="nav-sublink">
+                                <a href="user-activities.php" class="nav-sublink">
                                     <i class="fas fa-chart-line"></i>
                                     <span>User Activity</span>
                                 </a>
@@ -190,6 +190,12 @@ function getMenuIcon($icon) {
                                 <a href="card-history.php" class="nav-sublink <?php echo isMenuItemActive('card-history') ? 'active' : ''; ?>">
                                     <i class="fas fa-clock"></i>
                                     <span>Card History</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="generated-cards.php" class="nav-sublink <?php echo isMenuItemActive('generated-cards') ? 'active' : ''; ?>">
+                                    <i class="fas fa-layer-group"></i>
+                                    <span>Pre-Generated Cards</span>
                                 </a>
                             </li>
                         </ul>

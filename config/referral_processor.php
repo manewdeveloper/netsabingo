@@ -220,8 +220,93 @@ function getReferralBonusInfo(): array {
             'required_referrals' => 5,
             'reward' => 'Moderator Role',
             'description' => 'Get 5 confirmed referrals to become a Moderator'
+        ],
+        'commission_milestone' => [
+            'required_referrals' => 25,
+            'commission_rate' => 3,
+            'description' => 'Get 25+ referrals to earn 3% commission on all their transactions'
         ]
     ];
+}
+
+/**
+ * Process 3% commission for users with 25+ referrals
+ * Call this after any transaction by a referred user
+ */
+function processReferralCommission(int $referredUserId, float $transactionAmount): array {
+    $conn = getConnection();
+    
+    try {
+        // Get the referrer of this user
+        $stmt = $conn->prepare("SELECT referred_by_user_id FROM users WHERE id = ?");
+        $stmt->bind_param("i", $referredUserId);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_assoc();
+        
+        if (!$result || !$result['referred_by_user_id']) {
+            return ['success' => false, 'message' => 'No referrer found'];
+        }
+        
+        $referrerId = $result['referred_by_user_id'];
+        
+        // Check if referrer has 25+ confirmed referrals
+        $stmt = $conn->prepare("
+            SELECT COUNT(*) as confirmed_count 
+            FROM referrals 
+            WHERE referrer_user_id = ? AND status = 'confirmed'
+        ");
+        $stmt->bind_param("i", $referrerId);
+        $stmt->execute();
+        $result = $stmt->get_result()->fetch_assoc();
+        
+        $confirmedCount = $result['confirmed_count'] ?? 0;
+        
+        if ($confirmedCount < 25) {
+            return ['success' => false, 'message' => 'Referrer does not qualify for commission (needs 25+ referrals)'];
+        }
+        
+        // Calculate 3% commission
+        $commissionAmount = $transactionAmount * 0.03;
+        
+        if ($commissionAmount <= 0) {
+            return ['success' => false, 'message' => 'Invalid commission amount'];
+        }
+        
+        $conn->begin_transaction();
+        
+        // Credit commission to referrer's wallet
+        $referrerWallet = getUserWallet($referrerId);
+        if ($referrerWallet) {
+            $newBalance = $referrerWallet['balance'] + $commissionAmount;
+            $stmt = $conn->prepare("UPDATE wallets SET balance = ?, updated_at = NOW() WHERE user_id = ?");
+            $stmt->bind_param("di", $newBalance, $referrerId);
+            $stmt->execute();
+            
+            // Create commission transaction
+            $stmt = $conn->prepare("
+                INSERT INTO transactions (user_id, type, amount, currency, description, status, created_at) 
+                VALUES (?, 'referral_commission', ?, 'ETB', ?, 'completed', NOW())
+            ");
+            $description = "3% commission from referral transaction (User ID: $referredUserId)";
+            $stmt->bind_param("ids", $referrerId, $commissionAmount, $description);
+            $stmt->execute();
+        }
+        
+        $conn->commit();
+        
+        return [
+            'success' => true,
+            'message' => 'Commission processed successfully',
+            'commission_amount' => $commissionAmount,
+            'referrer_id' => $referrerId,
+            'transaction_amount' => $transactionAmount
+        ];
+        
+    } catch (Exception $e) {
+        if ($conn) $conn->rollback();
+        error_log("Process referral commission error: " . $e->getMessage());
+        return ['success' => false, 'message' => 'Failed to process commission'];
+    }
 }
 
 /**

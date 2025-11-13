@@ -1033,6 +1033,22 @@ function emailExists(string $email): bool {
 }
 
 /**
+ * Log admin activity
+ */
+function logAdminActivity(int $adminId, string $action, string $description, string $ipAddress): bool {
+    $conn = getConnection();
+    
+    try {
+        $stmt = $conn->prepare("INSERT INTO admin_activity_log (admin_id, action, description, ip_address, created_at) VALUES (?, ?, ?, ?, NOW())");
+        $stmt->bind_param("isss", $adminId, $action, $description, $ipAddress);
+        return $stmt->execute();
+    } catch (Exception $e) {
+        error_log("Admin activity log error: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
  * Create new user
  */
 function createUser(string $username, string $email, string $password): ?int {

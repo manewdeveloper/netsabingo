@@ -1,21 +1,15 @@
 <?php
-// Enable error reporting for debugging
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
-
-// Enhanced session and security
 session_start();
 require_once 'config/database.php';
+require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 require_once 'config/game_manager.php';
 require_once 'config/confirm_card_functions.php';
 require_once 'config/game_logic.php';
 
-// Performance optimization
-header('Cache-Control: public, max-age=300');
+// Security headers
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
-
 
 // Check if user is logged in
 if (!isLoggedIn()) {
@@ -23,31 +17,18 @@ if (!isLoggedIn()) {
     exit();
 }
 
-
 try {
-    // Performance: Get current user data with caching
-    $cacheKey = "user_data_" . ($_SESSION['user_id'] ?? 0);
-    $currentUser = getCachedGameData($cacheKey);
-    
+    // Get current user data
+    $currentUser = getCurrentUser();
     if (!$currentUser) {
-        $currentUser = getCurrentUser();
-        if (!$currentUser) {
-            throw new Exception("Unable to get current user data");
-        }
-        cacheGameData($cacheKey, $currentUser);
+        throw new Exception("Unable to get current user data");
     }
     
-    // Enhanced wallet data with bonus balance tracking
+    // Get wallet data
     $userWallet = getUserWallet($currentUser['id']);
-    if (!$userWallet) {
-        throw new Exception("Unable to get user wallet data");
-    }
     $balance = $userWallet['balance'] ?? 0.00;
-    $bonusBalance = $userWallet['bonus_balance'] ?? 0.00;
-    $totalBalance = $balance + $bonusBalance;
 
-
-    // Get game data from session (POST method)
+    // Get game data from session
     if (!isset($_SESSION['current_game'])) {
         header("Location: betamount.php");
         exit();
@@ -59,32 +40,16 @@ try {
     $possibleWin = $currentGame['possible_win'];
     $selectedNumber = isset($_GET['selected']) ? (int)$_GET['selected'] : null;
 
-    // Get timer data from session (continue from previous pages)
-    $remainingSeconds = isset($currentGame['timer_target_time']) ? 
-        max(0, $currentGame['timer_target_time'] - time()) : 0;
-    $gameTimerStatus = $remainingSeconds > 0 ? 'waiting' : 'playing';
-
-
     // Get game details
     $game = getGameByIdWithTimer($gameId);
     if (!$game) {
         throw new Exception("Game not found with ID: $gameId");
     }
 
-
-    // Initialize game state with new logic system
+    // Initialize game state
     $gameState = initializeGameState($gameId, $currentUser['id']);
     
     if (!$gameState['success']) {
-        // Enhanced error display
-        $errorMessage = $gameState['message'];
-        $debugInfo = [
-            'Game ID' => $gameId,
-            'User ID' => $currentUser['id'],
-            'Selected Number' => $selectedNumber,
-            'Error' => $errorMessage
-        ];
-        
         // Check if user has a confirmed card
         $pdo = getPDOConnection();
         $checkCard = $pdo->prepare("SELECT * FROM confirmed_cards WHERE game_id = ? AND user_id = ?");
@@ -92,25 +57,19 @@ try {
         $cardExists = $checkCard->fetch();
         
         if (!$cardExists) {
-            $debugInfo['Issue'] = 'No confirmed card found - user needs to complete card selection and confirmation';
-            $debugInfo['Solution'] = 'Redirect to select-card.php';
-            
-            // Redirect back to select-card.php
             header("Location: select-card.php?game=$gameId");
             exit();
         }
         
-        throw new Exception($errorMessage);
+        throw new Exception($gameState['message']);
     }
     
     // Use game state data
     $cardData = $gameState['card_data'];
     $selectedNumber = $gameState['selected_number'];
-    $calledNumbers = $gameState['called_numbers']; // Should be empty initially
-    $markedNumbers = $gameState['marked_numbers']; // Should be empty initially
+    $calledNumbers = $gameState['called_numbers'];
+    $markedNumbers = $gameState['marked_numbers'];
     $gameStatus = $gameState['status'];
-    $cardSource = "game_logic_system";
-    echo "<!-- Using new game logic system with no pre-called numbers -->";
 
     // Insert game history record when game starts
     if ($selectedNumber && $cardData) {
@@ -127,10 +86,7 @@ try {
             'numbers_called' => $calledNumbers
         ];
         
-        // Insert card history
         insertCardHistory($gameId, $currentUser['id'], $gameHistoryData);
-        
-        // Insert game history
         insertGameHistory($gameId, $currentUser['id'], $gameHistoryData);
         
         // Create stake transaction
@@ -143,114 +99,16 @@ try {
         ]);
     }
 
-
 } catch (Exception $e) {
-    // Log the error
     error_log("Game page error: " . $e->getMessage());
-    
-    // Show user-friendly error message
-    $errorMessage = "An error occurred while loading the game: " . $e->getMessage();
-    
-    // Display error page
-    echo '<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Error - NetSa Bingo</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #0a192f;
-            color: white;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-        }
-        .error-container {
-            text-align: center;
-            padding: 40px;
-            background: rgba(23, 42, 69, 0.8);
-            border-radius: 16px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            max-width: 500px;
-        }
-        .error-title {
-            font-size: 32px;
-            color: #ef4444;
-            margin-bottom: 20px;
-        }
-        .error-message {
-            font-size: 18px;
-            margin-bottom: 30px;
-            line-height: 1.5;
-        }
-        .error-details {
-            font-size: 14px;
-            color: #8892b0;
-            margin-bottom: 30px;
-            background: rgba(0, 0, 0, 0.3);
-            padding: 15px;
-            border-radius: 8px;
-            text-align: left;
-        }
-        .back-btn {
-            background: #22c55e;
-            color: white;
-            padding: 12px 24px;
-            border: none;
-            border-radius: 8px;
-            text-decoration: none;
-            font-weight: 600;
-            margin: 0 10px;
-            display: inline-block;
-        }
-        .back-btn:hover {
-            background: #16a34a;
-        }
-        .debug-btn {
-            background: #3b82f6;
-            color: white;
-            padding: 12px 24px;
-            border: none;
-            border-radius: 8px;
-            text-decoration: none;
-            font-weight: 600;
-            margin: 0 10px;
-            display: inline-block;
-        }
-        .debug-btn:hover {
-            background: #2563eb;
-        }
-    </style>
-</head>
-<body>
-    <div class="error-container">
-        <h1 class="error-title">⚠️ Game Error</h1>
-        <p class="error-message">' . htmlspecialchars($errorMessage) . '</p>
-        <div class="error-details">
-            <strong>Debug Info:</strong><br>
-            Game ID: ' . ($gameId ?? 'N/A') . '<br>
-            User ID: ' . ($currentUser['id'] ?? 'N/A') . '<br>
-            Selected Number: ' . ($selectedNumber ?? 'N/A') . '<br>
-            Error: ' . $e->getMessage() . '
-        </div>
-        <div>
-            <a href="home.php" class="back-btn">← Back to Home</a>
-            <a href="test_history.php" class="debug-btn">🔧 Debug Test</a>
-        </div>
-    </div>
-</body>
-</html>';
+    echo '<!DOCTYPE html><html><head><title>Error - NetSa Bingo</title><style>body{font-family:Arial,sans-serif;background:#0a192f;color:white;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;}.error-container{text-align:center;padding:40px;background:rgba(23,42,69,0.8);border-radius:16px;max-width:500px;}.error-title{font-size:32px;color:#ef4444;margin-bottom:20px;}.back-btn{background:#22c55e;color:white;padding:12px 24px;border:none;border-radius:8px;text-decoration:none;font-weight:600;}</style></head><body><div class="error-container"><h1 class="error-title">⚠️ Game Error</h1><p>' . htmlspecialchars($e->getMessage()) . '</p><a href="home.php" class="back-btn">← Back to Home</a></div></body></html>';
     exit();
 }
 
-
-// Card number for display
-$cardNumber = $confirmedCard['id'] ?? $userCard['id'] ?? $selectedNumber ?? 34;
+$cardNumber = $selectedNumber ?? 34;
 $prizeAmount = $possibleWin;
+$remainingSeconds = 0; // Game has started, no timer remaining
+$gameTimerStatus = 'playing'; // Game is in playing state
 
 
 ?>
@@ -263,7 +121,6 @@ $prizeAmount = $possibleWin;
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        /* CSS Variables */
         :root {
             --bg-primary: #0a192f;
             --bg-secondary: #172a45;
@@ -274,24 +131,14 @@ $prizeAmount = $possibleWin;
             --bg-called: #16a34a;
             --text-primary: #ffffff;
             --text-secondary: #8892b0;
-            --text-muted: #64748b;
             --text-cell: #1a202c;
-            --text-called: #ffffff;
             --accent-green: #22c55e;
             --accent-orange: #f3c300;
             --accent-red: #ef4444;
             --accent-blue: #3b82f6;
             --accent-gold: #fbbf24;
-            --bingo-b: #22c55e;
-            --bingo-i: #f3c300;
-            --bingo-n: #ef4444;
-            --bingo-g: #22c55e;
-            --bingo-o: #ef4444;
             --border-color: rgba(255, 255, 255, 0.1);
             --shadow-card: 0 10px 40px rgba(0, 0, 0, 0.3);
-            --shadow-button: 0 4px 16px rgba(0, 0, 0, 0.2);
-            --shadow-glow: 0 0 30px rgba(34, 197, 94, 0.3);
-            --glow-white: 0 0 40px rgba(255, 255, 255, 0.3);
         }
 
 
@@ -507,6 +354,43 @@ $prizeAmount = $possibleWin;
             gap: 40px;
         }
 
+        @media (max-width: 768px) {
+            /* Hide desktop elements */
+            header,
+            .nav-links,
+            .profile-dropdown,
+            .balance-btn,
+            .lang-selector {
+                display: none !important;
+            }
+            
+            /* Hide desktop main layout */
+            main {
+                display: none !important;
+            }
+            
+            /* Show mobile elements */
+            .mobile-header,
+            .mobile-bottom-nav,
+            .mobile-game-container {
+                display: flex !important;
+            }
+            
+            /* Mobile game container layout */
+            .mobile-game-container {
+                position: absolute;
+                top: 64px;
+                left: 0;
+                right: 0;
+                bottom: 40px;
+                background: var(--bg-primary);
+                flex-direction: column;
+                padding: 12px;
+                gap: 12px;
+                overflow-y: auto;
+            }
+        }
+
 
         /* Left Side Panel */
         .left-panel {
@@ -522,7 +406,7 @@ $prizeAmount = $possibleWin;
             backdrop-filter: blur(10px);
             border: 1px solid var(--border-color);
             border-radius: 16px;
-            padding: 30px;
+            padding: 15px;
             box-shadow: var(--shadow-card);
             display: flex;
             flex-direction: column;
@@ -532,8 +416,8 @@ $prizeAmount = $possibleWin;
 
 
         .ball-circle {
-            width: 180px;
-            height: 180px;
+            width: 80px;
+            height: 800px;
             border-radius: 50%;
             background: radial-gradient(circle at 30% 30%, #ffffff, #e2e8f0);
             box-shadow: var(--glow-white), inset 0 0 20px rgba(0, 0, 0, 0.1);
@@ -2007,150 +1891,56 @@ $prizeAmount = $possibleWin;
             box-shadow: 0 0 30px rgba(34, 197, 94, 0.8);
         }
 
-        /* Hide mobile UI on desktop */
+        /* Mobile Navigation and Container - Hidden by default */
         .mobile-header,
-        .mobile-stats-panel,
-        .mobile-game-container,
-        .mobile-player-card,
-        .mobile-bingo-btn,
         .mobile-bottom-nav,
-        .side-drawer,
-        .drawer-overlay {
-            display: none !important;
+        .mobile-game-container {
+            display: none;
         }
 
-        /* Mobile Responsive - Clean Layout */
         @media (max-width: 768px) {
-            /* Base mobile body */
-            body {
-                position: relative;
-                width: 100vw;
-                height: 100vh;
-                overflow: hidden;
-                background: #1e3a5f;
+            .mobile-header,
+            .mobile-bottom-nav {
+                display: flex;
+            }
+            
+            header {
+                display: none;
             }
 
-            /* Main Container - No Scroll */
-            .mobile-game-container {
-                position: fixed;
-                top: 64px;
-                left: 0;
-                right: 0;
-                bottom: 60px;
-                background: #1e3a5f;
-                display: flex !important;
-                flex-direction: column;
-                padding: 8px;
-                overflow: hidden;
-                gap: 8px;
-            }
-
-            /* Mobile Header */
             .mobile-header {
                 position: fixed;
                 top: 0;
                 left: 0;
                 right: 0;
                 height: 64px;
-                background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-                display: flex !important;
+                background: linear-gradient(135deg, #1e293b, #334155);
                 align-items: center;
                 justify-content: space-between;
                 padding: 0 16px;
                 z-index: 1000;
                 box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-                border-bottom: 2px solid rgba(34, 197, 94, 0.3);
             }
 
-            .hamburger-btn {
-                background: rgba(255, 255, 255, 0.1);
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                color: white;
-                font-size: 20px;
-                cursor: pointer;
-                padding: 10px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                border-radius: 10px;
-                transition: all 0.3s ease;
-            }
-
-            .hamburger-btn:active {
-                background: rgba(255, 255, 255, 0.2);
-                transform: scale(0.95);
-            }
-
-            .mobile-balance-title {
-                position: absolute;
-                left: 50%;
-                transform: translateX(-50%);
-                font-size: 16px;
-                font-weight: 700;
-                color: white;
-                background: linear-gradient(135deg, #fbbf24, #f59e0b);
-                padding: 8px 20px;
-                border-radius: 20px;
-                box-shadow: 0 4px 12px rgba(251, 191, 36, 0.3);
-                border: 2px solid rgba(251, 191, 36, 0.3);
-            }
-
-            .mobile-header-right {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-            }
-
-            .mobile-lang-btn {
-                background: rgba(255, 255, 255, 0.1);
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                color: white;
-                font-size: 18px;
-                cursor: pointer;
-                padding: 10px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                border-radius: 10px;
-                transition: all 0.3s ease;
-            }
-
-            .mobile-lang-btn:active {
-                background: rgba(255, 255, 255, 0.2);
-                transform: scale(0.95);
-            }
-
-            .mobile-profile-btn {
-                background: transparent;
-                border: none;
-                padding: 0;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-
-            .mobile-user-avatar {
-                width: 36px;
-                height: 36px;
-                background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
-                border-radius: 50%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                font-size: 14px;
-                font-weight: 700;
-                color: var(--bg-primary);
-                box-shadow: 0 4px 12px rgba(251, 191, 36, 0.4);
-                border: 2px solid rgba(251, 191, 36, 0.3);
-            }
-
-            /* Stats Panel - Modern Design */
-            .mobile-stats-panel {
-                background: rgba(30, 41, 59, 0.9);
-                backdrop-filter: blur(10px);
+            .mobile-bottom-nav {
+                position: fixed;
+                bottom: 8px;
+                left: 8px;
+                right: 8px;
+                background: #172a45;
+                padding: 16px 0;
                 border-radius: 16px;
-                display: flex !important;
+                justify-content: space-around;
+                align-items: center;
+                z-index: 1000;
+            }
+
+            main {
+                margin-top: 64px;
+                margin-bottom: 80px;
+                padding: 16px;
+            }
+        }
                 gap: 6px;
                 padding: 5px;
                 align-items: stretch;
@@ -2225,19 +2015,21 @@ $prizeAmount = $possibleWin;
                 text-align: center;
                 position: relative;
                 display: flex;
+                
                 flex-direction: column;
                 align-items: center;
-                gap: 12px;
+                gap: 2px;
             }
 
             /* Main Bingo Ball */
             .mobile-ball-display {
-                width: 140px;
-                height: 140px;
+                width: 120px;
+                height: 100px;
                 border-radius: 50%;
                 background: linear-gradient(135deg, #c2410c 0%, #ea580c 50%, #c2410c 100%);
                 display: flex;
                 flex-direction: column;
+                left: 90px;
                 align-items: center;
                 justify-content: center;
                 position: relative;
@@ -2248,8 +2040,8 @@ $prizeAmount = $possibleWin;
             .mobile-ball-display::before {
                 content: '';
                 position: absolute;
-                width: 110px;
-                height: 110px;
+                width: 80px;
+                height: 80px;
                 border-radius: 50%;
                 background: white;
                 box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.2);
@@ -2258,8 +2050,8 @@ $prizeAmount = $possibleWin;
             .mobile-ball-display::after {
                 content: '';
                 position: absolute;
-                width: 90px;
-                height: 90px;
+                width: 80px;
+                height: 80px;
                 border-radius: 50%;
                 background: #f5f5f5;
                 box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
@@ -2299,9 +2091,10 @@ $prizeAmount = $possibleWin;
             .mobile-recent-ball {
                 width: 50px;
                 height: 50px;
+                left:100px;
                 border-radius: 50%;
                 background: linear-gradient(135deg, #64748b 0%, #94a3b8 50%, #64748b 100%);
-                border: 4px solid #475569;
+                border: 4px solid #ccdf22ff;
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -2335,10 +2128,13 @@ $prizeAmount = $possibleWin;
                 background: rgba(30, 41, 59, 0.9);
                 backdrop-filter: blur(10px);
                 border-radius: 16px;
+                top: -150px;
+                left: 150px;
                 padding: 16px;
                 box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
                 border: 1px solid rgba(255, 255, 255, 0.1);
-                width: 100%;
+                width: 140px;
+                height: 200px;
             }
 
             /* Bingo Board Header */
@@ -2373,13 +2169,14 @@ $prizeAmount = $possibleWin;
             .board-row {
                 display: flex;
                 gap: 4px;
+                
                 margin-bottom: 4px;
             }
 
             .board-cell {
                 flex: 1;
-                min-width: 28px;
-                height: 28px;
+                min-width: 20px;
+                height: 20px;
                 background: rgba(30, 58, 95, 0.8);
                 border-radius: 6px;
                 display: flex;
@@ -2419,9 +2216,9 @@ $prizeAmount = $possibleWin;
             /* Mobile Bottom Navigation */
             .mobile-bottom-nav {
                 position: fixed;
-                bottom: 8px;
-                left: 8px;
-                right: 8px;
+                bottom: 20px;
+                left: 20px;
+                right: 20px;
                 background: #172a45;
                 z-index: 1000;
                 padding: 16px 0;
@@ -2439,7 +2236,7 @@ $prizeAmount = $possibleWin;
                 padding: 16px;
                 border-radius: 12px;
                 font-size: 18px;
-                font-weight: 700;
+                font-weight: 300;
                 cursor: pointer;
                 box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
                 text-transform: capitalize;
@@ -2448,7 +2245,8 @@ $prizeAmount = $possibleWin;
                 display: flex !important;
                 align-items: center;
                 justify-content: center;
-                width: 100%;
+                margin-left: 180px;
+                width: 30%;
             }
 
             .mobile-bingo-btn:active {
@@ -2475,34 +2273,25 @@ $prizeAmount = $possibleWin;
             }
 
 
-            /* Hide desktop header and sections */
+            /* Hide desktop header only */
             header {
                 display: none !important;
             }
 
-            /* Hide desktop game sections */
-            .left-panel,
-            .right-content,
-            .called-numbers-section,
-            .bingo-card-section {
-                display: none !important;
-            }
-
-            main {
-                display: block !important;
-            }
-
             /* Remove old absolute positioning styles - using flex layout now */
 
-            /* Mobile Player Card - Full Width */
+            /* Mobile Player Card - Right Side (under recent numbers) */
             .mobile-player-card {
                 background: rgba(30, 41, 59, 0.9);
                 backdrop-filter: blur(10px);
                 border-radius: 16px;
-                padding: 16px;
+                padding: 12px;
+                margin-top: -280px;
+                margin-left: 150px;
                 box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
                 border: 1px solid rgba(255, 255, 255, 0.1);
-                width: 100%;
+                flex: 1;
+                max-width: 180px;
             }
 
             /* Card Title */
@@ -2827,7 +2616,7 @@ $prizeAmount = $possibleWin;
                 flex-direction: column;
                 gap: 0;
                 padding: 0;
-                margin-bottom: 12px;
+                margin-bottom: 30px;
             }
 
             /* Game Content Wrapper */
@@ -2836,19 +2625,21 @@ $prizeAmount = $possibleWin;
                 gap: 8px;
                 padding: 0 8px;
                 align-items: stretch;
-                height: 500px;
+               top: -180px;
+                height: 900px;
             }
 
-            /* Left Side Bingo Board */
+            /* Left Side Called Numbers Board (under stats) */
             .mobile-bingo-board {
-                flex-shrink: 0;
-                width: 145px;
+                flex: 1;
                 background: #1a335f;
                 border-radius: 12px;
-                padding: 8px;
+                padding: 10px;
                 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
                 max-height: 300px;
                 overflow-y: auto;
+                max-width: 200px;
+                height: 900px;
             }
 
             .mobile-bingo-board::-webkit-scrollbar {
@@ -3005,7 +2796,7 @@ $prizeAmount = $possibleWin;
                 <i class="fas fa-bars"></i>
             </button>
         </div>
-        <div class="mobile-balance-title">ETB <?php echo number_format($totalBalance, 2); ?></div>
+        <div class="mobile-balance-title">ETB <?php echo number_format($balance, 2); ?></div>
         <div class="mobile-header-right">
             <button class="mobile-lang-btn" onclick="toggleLanguage()">
                 <i class="fas fa-globe"></i>
@@ -3019,7 +2810,7 @@ $prizeAmount = $possibleWin;
     </div>
 
     <!-- Mobile Game Container -->
-    <div class="mobile-game-container" style="display: none;">
+    <div class="mobile-game-container">
         <!-- Mobile Stats Panel -->
         <div class="mobile-stats-panel">
             <div class="stat-box">
@@ -3057,7 +2848,7 @@ $prizeAmount = $possibleWin;
 
         <!-- Game Content Grid -->
         <div class="mobile-game-content">
-            <!-- Left: Bingo Board -->
+            <!-- Left: Called Numbers Board (under stats) -->
             <div class="mobile-bingo-board">
                 <div class="board-header">
                     <div class="board-letter b">B</div>
@@ -3071,7 +2862,9 @@ $prizeAmount = $possibleWin;
                 </div>
             </div>
 
-            <!-- Right: Player Card -->
+           
+        </div>
+ <!-- Right: Player Bingo Card (under recent numbers) -->
             <div class="mobile-player-card">
                 <div class="card-title">Card No. <?php echo $selectedNumber ?? '26'; ?></div>
                 
@@ -3087,8 +2880,6 @@ $prizeAmount = $possibleWin;
                     <!-- 5x5 grid will be generated by JavaScript -->
                 </div>
             </div>
-        </div>
-
         <!-- Mobile Bingo Button -->
         <button class="mobile-bingo-btn" onclick="callBingo()">
             <i class="fas fa-trophy"></i> BINGO
@@ -4154,22 +3945,14 @@ $prizeAmount = $possibleWin;
 
         // Call bingo
         function callBingo() {
-            console.log('Bingo button clicked!');
-            console.log('Balls called count:', ballsCalledCount);
-            console.log('Called numbers:', Array.from(calledNumbers));
-            console.log('Player card:', playerCard);
-            
             if (ballsCalledCount < 5) {
                 alert('Not enough numbers called yet! Wait for more numbers.');
                 return;
             }
             
             // Check for bingo patterns
-            console.log('Checking for bingo patterns...');
             const patterns = checkBingoPattern();
-            console.log('Patterns found:', patterns);
             const hasWon = patterns.length > 0;
-            console.log('Has won:', hasWon);
             
             // Save game history based on result
             if (hasWon) {
@@ -4231,8 +4014,6 @@ $prizeAmount = $possibleWin;
 
         // Auto-call numbers when timer reaches zero
         function startAutoCallNumbers() {
-            console.log('Starting automatic number calling...');
-            
             // Start calling numbers every 3 seconds
             autoCallInterval = setInterval(function() {
                 if (availableNumbers.length > 0) {
@@ -4243,15 +4024,12 @@ $prizeAmount = $possibleWin;
                     // Remove from available numbers
                     availableNumbers.splice(randomIndex, 1);
                     
-                    // Call the number (voice file and visual) - markCalledNumber will add to calledNumbers
+                    // Call the number (voice file and visual)
                     playNumberVoice(number);
                     markCalledNumber(number);
                     
-                    console.log('Auto-called number:', number);
-                    
                     // Check if all numbers have been called
                     if (availableNumbers.length === 0) {
-                        console.log('All numbers have been called - game over');
                         clearInterval(autoCallInterval);
                         autoCallInterval = null;
                         
@@ -4268,7 +4046,6 @@ $prizeAmount = $possibleWin;
                     // All numbers called, stop auto-calling
                     clearInterval(autoCallInterval);
                     autoCallInterval = null;
-                    console.log('All numbers have been called!');
                 }
             }, 3000); // Call every 3 seconds
         }
@@ -4284,14 +4061,12 @@ $prizeAmount = $possibleWin;
         
         // Initialize game when page loads
         document.addEventListener('DOMContentLoaded', function() {
-            console.log('Page loaded, initializing game...');
             initializeCardClickListeners(); // Initialize manual card marking
             
             // Load initial called numbers display
             updateCalledNumbersDisplay();
             
             // Start game immediately with voice
-            console.log('🎮 Starting game automatically with voice...');
             gameStarted = true;
             gameActive = true;
             
@@ -4300,119 +4075,16 @@ $prizeAmount = $possibleWin;
             
             // Start calling numbers after 2 seconds (wait for voice)
             setTimeout(() => {
-                console.log('🎯 Starting automatic number calling...');
                 startAutoCallNumbers();
             }, 2000);
         });
-
-        // Start auto-calling numbers randomly
-        function startAutoCall() {
-            console.log('Starting auto-call...');
-            console.log('Available numbers before shuffle:', availableNumbers.length);
-            
-            // Shuffle the available numbers
-            shuffleArray(availableNumbers);
-            console.log('Numbers shuffled, first 5:', availableNumbers.slice(0, 5));
-            
-            autoCallInterval = setInterval(() => {
-                console.log('Auto-call interval triggered');
-                if (availableNumbers.length > 0) {
-                    callNextNumber();
-                } else {
-                    console.log('No more numbers, stopping auto-call');
-                    clearInterval(autoCallInterval);
-                }
-            }, 3000); // Call every 3 seconds
-        }
-
-
-        // Start game after 2 seconds
-        // Manual number clicking - no auto-calling
-        document.addEventListener('DOMContentLoaded', function() {
-            console.log('Game loaded - manual clicking enabled');
-            
-            // Add click event listeners to all number buttons
-            const numberButtons = document.querySelectorAll('.called-number-btn');
-            numberButtons.forEach(button => {
-                button.addEventListener('click', function() {
-                    const number = parseInt(this.textContent);
-                    const isCalled = this.dataset.called === 'true';
-                    
-                    if (isCalled) {
-                        // Mark the number if it's called
-                        markNumberOnCard(number);
-                    } else {
-                        // Show message that number hasn't been called yet
-                        showMessage('Number ' + number + ' has not been called yet!');
-                    }
-                });
-            });
-        });
-
-        // Function to mark number on card
-        function markNumberOnCard(number) {
-            // Send AJAX request to mark the number
-            fetch('config/mark_number.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `number=${number}&game_id=<?php echo $gameId; ?>&user_id=<?php echo $currentUser['id']; ?>`
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    if (data.is_winner) {
-                        // User won!
-                        showWinMessage();
-                        setTimeout(() => {
-                            window.location.href = 'betamount.php';
-                        }, 5000);
-                    } else {
-                        // Update the card display
-                        updateCardDisplay(data.marked_numbers);
-                        showMessage('Number ' + number + ' marked successfully!');
-                    }
-                } else {
-                    showMessage(data.message);
-                }
-            })
-            .catch(error => {
-                console.error('Error marking number:', error);
-                showMessage('Failed to mark number. Please try again.');
-            });
-        }
-
-        // Function to update card display
-        function updateCardDisplay(markedNumbers) {
-            // Update the visual display of marked numbers on the bingo card
-            markedNumbers.forEach(number => {
-                const cardCell = document.querySelector(`[data-number="${number}"]`);
-                if (cardCell) {
-                    cardCell.classList.add('marked');
-                }
-            });
-        }
-
-        // Function to show win message
-        function showWinMessage() {
-            const winDiv = document.createElement('div');
-            winDiv.className = 'win-message';
-            winDiv.innerHTML = `
-                <div class="win-content">
-                    <h2>🎉 BINGO! YOU WON! 🎉</h2>
-                    <p>Congratulations! You've won the game!</p>
-                    <p>Redirecting to bet amount page in 5 seconds...</p>
-                </div>
-            `;
-            document.body.appendChild(winDiv);
-        }
 
         // Function to show messages
         function showMessage(message) {
             const messageDiv = document.createElement('div');
             messageDiv.className = 'game-message';
             messageDiv.textContent = message;
+            messageDiv.style.cssText = 'position:fixed;top:20px;right:20px;background:rgba(23,42,69,0.95);color:white;padding:15px 20px;border-radius:8px;border-left:4px solid #22c55e;z-index:9999;max-width:300px;';
             document.body.appendChild(messageDiv);
             
             setTimeout(() => {
@@ -4420,55 +4092,40 @@ $prizeAmount = $possibleWin;
             }, 3000);
         }
 
-        // Add CSS for messages
-        const messageStyles = document.createElement('style');
-        messageStyles.textContent = `
-            .win-message {
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0, 0, 0, 0.9);
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                z-index: 10000;
-            }
+        // Mobile interface functions
+        function toggleDrawer() {
+            const drawer = document.getElementById('sideDrawer');
+            const overlay = document.getElementById('drawerOverlay');
             
-            .win-content {
-                background: linear-gradient(135deg, #22c55e, #16a34a);
-                color: white;
-                padding: 40px;
-                border-radius: 16px;
-                text-align: center;
-                max-width: 400px;
+            if (drawer && overlay) {
+                drawer.classList.toggle('open');
+                overlay.classList.toggle('active');
+                
+                if (drawer.classList.contains('open')) {
+                    document.body.style.overflow = 'hidden';
+                } else {
+                    document.body.style.overflow = '';
+                }
             }
-            
-            .win-content h2 {
-                font-size: 32px;
-                margin-bottom: 20px;
+        }
+
+        function toggleLanguage() {
+            const langElement = document.getElementById('currentLang');
+            if (langElement) {
+                langElement.textContent = langElement.textContent === 'ENG' ? 'Amh' : 'ENG';
             }
-            
-            .win-content p {
-                font-size: 18px;
-                margin-bottom: 15px;
+        }
+
+        function goToProfile() {
+            window.location.href = 'profile.php';
+        }
+
+        function toggleProfile() {
+            const menu = document.getElementById('profileMenu');
+            if (menu) {
+                menu.style.display = menu.style.display === 'none' || menu.style.display === '' ? 'block' : 'none';
             }
-            
-            .game-message {
-                position: fixed;
-                top: 20px;
-                right: 20px;
-                background: rgba(23, 42, 69, 0.95);
-                color: white;
-                padding: 15px 20px;
-                border-radius: 8px;
-                border-left: 4px solid #22c55e;
-                z-index: 9999;
-                max-width: 300px;
-            }
-        `;
-        document.head.appendChild(messageStyles);
+        }
     </script>
 
     <!-- Mobile Bottom Navigation -->
@@ -4499,98 +4156,5 @@ $prizeAmount = $possibleWin;
         </a>
     </div>
 
-    <script>
-    // Profile Dropdown Toggle
-    function toggleProfile() {
-        const menu = document.getElementById('profileMenu');
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-    }
-
-    // Language Toggle
-    function toggleLanguage() {
-        const langElement = document.getElementById('currentLang');
-        langElement.textContent = langElement.textContent === 'ENG' ? 'Amh' : 'ENG';
-    }
-
-    // Mobile Menu Toggle
-    function toggleMobileMenu() {
-        // Create mobile menu overlay if it doesn't exist
-        let mobileMenu = document.getElementById('mobileMenuOverlay');
-        if (!mobileMenu) {
-            mobileMenu = document.createElement('div');
-            mobileMenu.id = 'mobileMenuOverlay';
-            mobileMenu.style.cssText = `
-                position: fixed;
-                top: 0;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                background: rgba(0, 0, 0, 0.9);
-                z-index: 2000;
-                display: none;
-                padding: 60px 20px;
-            `;
-            
-            mobileMenu.innerHTML = `
-                <div style="display: flex; flex-direction: column; gap: 20px; max-width: 300px; margin: 0 auto;">
-                    <a href="home.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Home</a>
-                    <a href="#" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Contact</a>
-                    <a href="#" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Leaderboard</a>
-                    <a href="#" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">How To Play</a>
-                    <a href="referral.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Referral</a>
-                    <a href="wallet.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Wallet</a>
-                    <a href="profile.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Profile</a>
-                    <a href="history.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">History</a>
-                    <a href="logout.php" style="color: #ef4444; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(239,68,68,0.1); border-radius: 8px;">Log out</a>
-                    <button onclick="toggleMobileMenu()" style="background: var(--accent-green); color: white; border: none; padding: 15px; border-radius: 8px; font-size: 18px; cursor: pointer;">Close</button>
-                </div>
-            `;
-            document.body.appendChild(mobileMenu);
-        }
-        
-        mobileMenu.style.display = mobileMenu.style.display === 'none' ? 'block' : 'none';
-    }
-
-    // Go to Wallet (Mobile Balance Click)
-    function goToWallet() {
-        window.location.href = 'wallet.php';
-    }
-
-    // Go to Referral (Mobile Referral Click)
-    function goToReferral() {
-        window.location.href = 'referral.php';
-    }
-
-    // Go to Profile (Mobile Profile Click)
-    function goToProfile() {
-        window.location.href = 'profile.php';
-    }
-
-    // Toggle Side Drawer
-    function toggleDrawer() {
-        const drawer = document.getElementById('sideDrawer');
-        const overlay = document.getElementById('drawerOverlay');
-        
-        if (drawer && overlay) {
-            drawer.classList.toggle('open');
-            overlay.classList.toggle('active');
-            
-            // Prevent body scroll when drawer is open
-            if (drawer.classList.contains('open')) {
-                document.body.style.overflow = 'hidden';
-            } else {
-                document.body.style.overflow = '';
-            }
-        }
-    }
-
-    // Close dropdown when clicking outside
-    document.addEventListener('click', function(event) {
-        const profileDropdown = document.querySelector('.profile-dropdown');
-        if (!profileDropdown.contains(event.target)) {
-            document.getElementById('profileMenu').style.display = 'none';
-        }
-    });
-    </script>
 </body>
 </html>

@@ -1,0 +1,8 @@
+To setup scheduled backup, add the following line to your crontab:
+
+03:00 * * * /usr/bin/php C:\xampp\htdocs\website\netsabingo\backup_cron.php
+
+To edit crontab: crontab -e
+To view current crontab: crontab -l
+
+Generated: 2025-11-13 11:41:32
