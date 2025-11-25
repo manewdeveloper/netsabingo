@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 
 // Check if user is logged in
 if (!isLoggedIn()) {

@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/game_functions.php';
 require_once 'config/card_functions.php';
 require_once 'config/timer_system.php';

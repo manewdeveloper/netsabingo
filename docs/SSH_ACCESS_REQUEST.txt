@@ -1,0 +1,81 @@
+================================================================================
+REQUEST TO ENABLE SSH ACCESS - ETHIO TELECOM SUPPORT
+================================================================================
+
+SUBJECT: Request to Enable SSH Access for Domain netsabingo.et
+
+================================================================================
+EMAIL BODY:
+================================================================================
+
+Dear Ethio Telecom Support Team,
+
+I am writing to request SSH access for my hosting account to deploy and manage 
+a Telegram bot application for my website.
+
+ACCOUNT DETAILS:
+- Domain: netsabingo.et
+- Server: lin5.ethiotelecom.et
+- System Username: netsabingo
+- Subscription ID: 3180
+- IP Address: 213.55.96.153
+
+CURRENT SITUATION:
+Currently, SSH access is set to "Forbidden" in the Plesk control panel and 
+cannot be changed from my end. I need SSH access enabled to complete the 
+deployment of my application.
+
+REQUEST:
+Please enable SSH access for the system user "netsabingo" and set the shell 
+to "/bin/bash" (or another available shell such as "/bin/sh").
+
+PURPOSE:
+I need SSH access to:
+1. Set up a Python virtual environment for a Telegram bot application
+2. Install required Python packages and dependencies
+3. Configure the bot to run automatically in the background
+4. Manage the bot's configuration files and troubleshoot issues
+
+SECURITY ASSURANCE:
+I understand the security implications of SSH access and will use it 
+responsibly. The bot application will only access the database and files 
+within my domain's directory (/var/www/vhosts/netsabingo.et/). I will follow 
+all security best practices and maintain the integrity of the server.
+
+ADDITIONAL INFORMATION:
+- The Telegram bot needs to connect to the MySQL database (bingowebsite) 
+  that is already configured in my account
+- The bot files are located in: /var/www/vhosts/netsabingo.et/telegram_bot_python/
+- I will be using standard Python 3 and MySQL connector libraries
+
+Please let me know if you need any additional information, documentation, or 
+clarification regarding this request.
+
+Thank you for your assistance and prompt attention to this matter.
+
+Best regards,
+cherinet Afewerk
+chereandeveloper@gmail.com
++251947006369
+
+================================================================================
+CONTACT INFORMATION:
+================================================================================
+
+Support Email: support@netsabingo.et
+Support Phone: +251 947 006 369
+Telegram: @cheriyemeya
+
+================================================================================
+INSTRUCTIONS:
+================================================================================
+
+1. Replace [Your Full Name], [Your Email Address], etc. with your actual 
+   information
+2. Copy the email body above
+3. Send it to: support@netsabingo.et or your Ethio Telecom hosting support email
+4. Keep a copy of this request for your records
+5. Follow up if you don't receive a response within 24-48 hours
+
+================================================================================
+

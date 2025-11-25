@@ -4,6 +4,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 

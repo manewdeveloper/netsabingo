@@ -1,0 +1,32 @@
+User-agent: *
+Allow: /
+
+# Allow crawling of main pages
+Allow: /login.php
+Allow: /home.php
+Allow: /leaderboard.php
+Allow: /contact.php
+Allow: /howtoplay.php
+
+# Disallow admin and sensitive areas
+Disallow: /admin/
+Disallow: /sysadmin/
+Disallow: /moderator/
+Disallow: /config/
+Disallow: /database/
+Disallow: /test/
+Disallow: /api/
+Disallow: /cron/
+Disallow: /backups/
+
+# Disallow private user areas
+Disallow: /profile.php
+Disallow: /history.php
+Disallow: /wallet.php
+Disallow: /referrals.php
+Disallow: /deposit_form.php
+Disallow: /betamount.php
+Disallow: /game.php
+
+# Sitemap
+Sitemap: https://netsabingo.com/sitemap.xml

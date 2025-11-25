@@ -41,7 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message_type = 'success';
                 
                 // Log backup creation
-                logAdminActivity($currentUser['id'], 'backup_created', "Created $backup_type backup ($backup_format): $backup_filename");
+                $ipAddress = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+                logAdminActivity($currentUser['id'], 'backup_created', "Created $backup_type backup ($backup_format): $backup_filename", $ipAddress);
                 
             } catch (Exception $e) {
                 $message = "Error creating backup: " . $e->getMessage();
@@ -64,7 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message_type = 'success';
                     
                     // Log backup deletion
-                    logAdminActivity($currentUser['id'], 'backup_deleted', "Deleted backup: $backup_file");
+                    $ipAddress = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+                    logAdminActivity($currentUser['id'], 'backup_deleted', "Deleted backup: $backup_file", $ipAddress);
                 } else {
                     $message = "Error deleting backup file";
                     $message_type = 'error';
@@ -103,7 +105,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message_type = 'success';
                 
                 // Log schedule setup
-                logAdminActivity($currentUser['id'], 'backup_scheduled', "Setup $schedule_type scheduled backup");
+                $ipAddress = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+                logAdminActivity($currentUser['id'], 'backup_scheduled', "Setup $schedule_type scheduled backup", $ipAddress);
                 
             } catch (Exception $e) {
                 $message = "Error setting up scheduled backup: " . $e->getMessage();
@@ -121,7 +124,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message_type = 'success';
                 
                 // Log external backup
-                logAdminActivity($currentUser['id'], 'backup_external', "Copied $backup_file to $external_type");
+                $ipAddress = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+                logAdminActivity($currentUser['id'], 'backup_external', "Copied $backup_file to $external_type", $ipAddress);
                 
             } catch (Exception $e) {
                 $message = "Error copying to external storage: " . $e->getMessage();
@@ -144,7 +148,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message_type = 'success';
                     
                     // Log restore action
-                    logAdminActivity($currentUser['id'], 'database_restored', "Restored database from: $backup_file");
+                    $ipAddress = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+                    logAdminActivity($currentUser['id'], 'database_restored', "Restored database from: $backup_file", $ipAddress);
                     
                 } catch (Exception $e) {
                     $message = "Error restoring database: " . $e->getMessage();
@@ -523,15 +528,8 @@ function restoreDatabase($backup_file) {
     }
 }
 
-// Function to log admin activity
-function logAdminActivity($admin_id, $action, $description) {
-    $conn = getConnection();
-    $stmt = $conn->prepare("INSERT INTO admin_activity_log (admin_id, action, description, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
-    $ip_address = $_SERVER['REMOTE_ADDR'];
-    $user_agent = $_SERVER['HTTP_USER_AGENT'];
-    $stmt->bind_param("issss", $admin_id, $action, $description, $ip_address, $user_agent);
-    $stmt->execute();
-}
+// Function logAdminActivity is defined in config/database.php
+// No need to redeclare it here
 
 // Get existing backups
 function getBackupList() {

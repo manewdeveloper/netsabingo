@@ -1,0 +1,2 @@
+Authentication result: True
+SUCCESS: Admin login should work!

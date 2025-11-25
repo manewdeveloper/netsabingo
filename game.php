@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 require_once 'config/game_manager.php';
@@ -117,7 +118,39 @@ $gameTimerStatus = 'playing'; // Game is in playing state
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NetSa Bingo - Game in Progress</title>
+    <title>NetSa Bingo Game - Play Ethiopian Online Bingo & Win Real Money</title>
+
+    <!-- Logo Meta Tag -->
+    <link rel="icon" type="image/png" href="assets/images/logo.png">
+
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="Play NetSa Bingo game and win real money prizes! Join Ethiopian bingo players in exciting online bingo games with live number calling, instant wins, and cash prizes.">
+    <meta name="keywords" content="NetSa Bingo game, Ethiopian online bingo, play bingo Ethiopia, win money bingo, live bingo game, Ethiopian bingo prizes, online bingo Ethiopia, real money bingo game">
+    <meta name="author" content="NetSa Bingo">
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English, Amharic">
+    <meta name="geo.region" content="ET">
+    <meta name="geo.country" content="Ethiopia">
+
+    <!-- Open Graph Tags -->
+    <meta property="og:title" content="NetSa Bingo Game - Play Ethiopian Online Bingo & Win Real Money">
+    <meta property="og:description" content="Play NetSa Bingo game and win real money prizes! Join Ethiopian bingo players in exciting online bingo games.">
+    <meta property="og:image" content="https://netsabingo.com/assets/images/logo.png">
+    <meta property="og:url" content="https://netsabingo.com/game">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="NetSa Bingo">
+    <meta property="og:locale" content="en_US">
+
+    <!-- Twitter Card Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="NetSa Bingo Game - Play Ethiopian Online Bingo">
+    <meta name="twitter:description" content="Play NetSa Bingo game and win real money prizes! Join Ethiopian bingo players in exciting online games.">
+    <meta name="twitter:image" content="https://netsabingo.com/assets/images/logo.png">
+
+    <!-- Additional SEO Tags -->
+    <link rel="canonical" href="https://netsabingo.com/game">
+    <meta name="theme-color" content="#22c55e">
+
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -1140,6 +1173,186 @@ $gameTimerStatus = 'playing'; // Game is in playing state
         }
 
 
+        /* Social Media Sharing Section */
+        .social-sharing-section {
+            background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
+            padding: 40px 20px;
+            text-align: center;
+            border-top: 2px solid var(--accent-green);
+            margin-top: 40px;
+        }
+
+        .social-sharing-section .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .social-sharing-section h2 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 10px;
+            background: linear-gradient(45deg, var(--accent-green), var(--accent-orange));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .social-sharing-section p {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            margin-bottom: 30px;
+        }
+
+        .social-share-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .share-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            min-width: 120px;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        .share-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .share-btn:active {
+            transform: translateY(0);
+        }
+
+        .share-btn.facebook {
+            background: linear-gradient(135deg, #1877f2, #42a5f5);
+            color: white;
+        }
+
+        .share-btn.facebook:hover {
+            background: linear-gradient(135deg, #166fe5, #1976d2);
+        }
+
+        .share-btn.telegram {
+            background: linear-gradient(135deg, #0088cc, #29b6f6);
+            color: white;
+        }
+
+        .share-btn.telegram:hover {
+            background: linear-gradient(135deg, #0077b5, #0277bd);
+        }
+
+        .share-btn.instagram {
+            background: linear-gradient(135deg, #e4405f, #f56040, #fcaf45);
+            color: white;
+        }
+
+        .share-btn.instagram:hover {
+            background: linear-gradient(135deg, #d33b4d, #e74c3c, #f39c12);
+        }
+
+        .share-btn.tiktok {
+            background: linear-gradient(135deg, #000000, #333333);
+            color: white;
+        }
+
+        .share-btn.tiktok:hover {
+            background: linear-gradient(135deg, #111111, #444444);
+        }
+
+        .share-btn.twitter {
+            background: linear-gradient(135deg, #1da1f2, #42a5f5);
+            color: white;
+        }
+
+        .share-btn.twitter:hover {
+            background: linear-gradient(135deg, #1a91da, #1976d2);
+        }
+
+        .share-btn.whatsapp {
+            background: linear-gradient(135deg, #25d366, #4caf50);
+            color: white;
+        }
+
+        .share-btn.whatsapp:hover {
+            background: linear-gradient(135deg, #128c7e, #388e3c);
+        }
+
+        .share-btn.copy-link {
+            background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
+            color: var(--bg-primary);
+        }
+
+        .share-btn.copy-link:hover {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+        }
+
+        .share-btn i {
+            font-size: 16px;
+        }
+
+        /* Mobile responsive for social sharing */
+        @media (max-width: 768px) {
+            .social-sharing-section {
+                padding: 30px 15px;
+                margin-top: 20px;
+            }
+
+            .social-sharing-section h2 {
+                font-size: 1.8rem;
+            }
+
+            .social-sharing-section p {
+                font-size: 1rem;
+                margin-bottom: 20px;
+            }
+
+            .social-share-buttons {
+                gap: 10px;
+            }
+
+            .share-btn {
+                padding: 10px 16px;
+                font-size: 13px;
+                min-width: 100px;
+            }
+
+            .share-btn span {
+                display: none;
+            }
+
+            .share-btn {
+                min-width: 50px;
+                padding: 12px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .social-share-buttons {
+                gap: 8px;
+            }
+
+            .share-btn {
+                min-width: 45px;
+                padding: 10px;
+            }
+        }
+
         /* Accessibility */
         @media (prefers-reduced-motion: reduce) {
             * {
@@ -1156,7 +1369,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
         }
 
 
-        /* Modal Styles */
+        /* Enhanced Modal Styles */
         .modal {
             display: none;
             position: fixed;
@@ -1165,208 +1378,283 @@ $gameTimerStatus = 'playing'; // Game is in playing state
             top: 0;
             width: 100%;
             height: 100%;
-            background-color: rgba(0, 0, 0, 0.8);
-            backdrop-filter: blur(5px);
+            background-color: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            overflow-y: auto;
         }
-
 
         .modal-content {
-            background: var(--bg-secondary);
-            margin: 5% auto;
-            padding: 40px;
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
+            background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
+            margin: 3% auto;
+            padding: 0;
+            border: 2px solid var(--border-color);
+            border-radius: 24px;
             width: 90%;
-            max-width: 600px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-            animation: slideDown 0.3s ease;
+            max-width: 700px;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+            animation: modalSlideIn 0.4s ease;
+            overflow: hidden;
+            position: relative;
         }
 
-
-        @keyframes slideDown {
+        @keyframes modalSlideIn {
             from {
-                transform: translateY(-50px);
+                transform: translateY(-100px) scale(0.9);
                 opacity: 0;
             }
             to {
-                transform: translateY(0);
+                transform: translateY(0) scale(1);
                 opacity: 1;
             }
         }
 
+        .modal-content::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 6px;
+            background: linear-gradient(90deg, var(--accent-green), var(--accent-blue), var(--accent-orange), var(--accent-red));
+        }
+
+        .close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: var(--text-secondary);
+            font-size: 32px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            z-index: 10;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .close:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.2);
+            transform: rotate(90deg);
+        }
 
         .modal-header {
             text-align: center;
-            margin-bottom: 30px;
+            padding: 40px 40px 20px;
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(59, 130, 246, 0.1));
         }
-
 
         .modal-title {
-            font-size: 32px;
-            font-weight: 700;
-            color: var(--text-primary);
-            margin-bottom: 10px;
+            font-size: 42px;
+            font-weight: 800;
+            background: linear-gradient(45deg, var(--accent-green), var(--accent-blue), var(--accent-orange));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 15px;
+            text-shadow: 0 0 30px rgba(34, 197, 94, 0.5);
         }
-
 
         .modal-subtitle {
-            font-size: 18px;
+            font-size: 20px;
             color: var(--text-secondary);
+            font-weight: 500;
         }
-
 
         .modal-body {
-            margin-bottom: 30px;
-        }
-
-
-        .modal-card-preview {
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 20px;
+            padding: 30px 40px;
             margin-bottom: 20px;
         }
 
+        .modal-card-preview {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 25px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
 
         .modal-bingo-grid {
             display: grid;
             grid-template-columns: repeat(5, 1fr);
-            gap: 6px;
-            margin-top: 10px;
+            gap: 8px;
+            margin-top: 15px;
         }
-
 
         .modal-cell {
             background: var(--bg-cell);
             border: 2px solid #e2e8f0;
-            border-radius: 6px;
-            height: 50px;
+            border-radius: 8px;
+            height: 55px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--text-cell);
-        }
-
-
-        .modal-cell.free {
-            background: var(--bg-free);
-            color: white;
-        }
-
-
-        .modal-cell.called {
-            background: var(--bg-called);
-            color: white;
-        }
-
-
-        .modal-cell.winning {
-            background: #f59e0b;
-            color: white;
-            animation: pulse 0.5s infinite;
-        }
-
-
-        @keyframes pulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.1); }
-        }
-
-
-        .modal-result {
-            text-align: center;
-            padding: 20px;
-            border-radius: 12px;
-            margin-bottom: 20px;
-        }
-
-
-        .modal-result.win {
-            background: rgba(34, 197, 94, 0.2);
-            border: 2px solid var(--accent-green);
-        }
-
-
-        .modal-result.lose {
-            background: rgba(239, 68, 68, 0.2);
-            border: 2px solid var(--accent-red);
-        }
-
-
-        .modal-result-icon {
-            font-size: 64px;
-            margin-bottom: 16px;
-        }
-
-
-        .modal-result-text {
-            font-size: 24px;
+            font-size: 18px;
             font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-
-        .modal-result-desc {
-            font-size: 16px;
-            color: var(--text-secondary);
-        }
-
-
-        .modal-footer {
-            display: flex;
-            gap: 16px;
-            justify-content: center;
-        }
-
-
-        .modal-btn {
-            padding: 14px 32px;
-            border: none;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
+            color: var(--text-cell);
             transition: all 0.3s ease;
         }
 
+        .modal-cell.free {
+            background: linear-gradient(135deg, var(--accent-blue), #2563eb);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
+        .modal-cell.called {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: white;
+            border-color: #22c55e;
+        }
+
+        .modal-cell.winning {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+            border-color: #f59e0b;
+            animation: winningPulse 1s infinite;
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.6);
+        }
+
+        @keyframes winningPulse {
+            0%, 100% { 
+                transform: scale(1);
+                box-shadow: 0 0 20px rgba(245, 158, 11, 0.6);
+            }
+            50% { 
+                transform: scale(1.05);
+                box-shadow: 0 0 30px rgba(245, 158, 11, 0.9);
+            }
+        }
+
+        .modal-result {
+            text-align: center;
+            padding: 30px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .modal-result::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+        }
+
+        .modal-result.win {
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.3), rgba(22, 163, 74, 0.3));
+            border: 3px solid var(--accent-green);
+            box-shadow: 0 0 40px rgba(34, 197, 94, 0.4);
+        }
+
+        .modal-result.lose {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.3), rgba(220, 38, 38, 0.3));
+            border: 3px solid var(--accent-red);
+            box-shadow: 0 0 40px rgba(239, 68, 68, 0.4);
+        }
+
+        .modal-result-icon {
+            font-size: 80px;
+            margin-bottom: 20px;
+            position: relative;
+            z-index: 1;
+            animation: iconBounce 0.6s ease;
+        }
+
+        @keyframes iconBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+
+        .modal-result-text {
+            font-size: 28px;
+            font-weight: 800;
+            margin-bottom: 15px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .modal-result-desc {
+            font-size: 17px;
+            color: var(--text-primary);
+            line-height: 1.6;
+            position: relative;
+            z-index: 1;
+        }
+
+        .modal-footer {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            padding: 0 40px 40px;
+        }
+
+        .modal-btn {
+            padding: 16px 40px;
+            border: none;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .modal-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .modal-btn:hover::before {
+            left: 100%;
+        }
 
         .modal-btn-primary {
-            background: var(--accent-green);
+            background: linear-gradient(135deg, var(--accent-green), #16a34a);
             color: white;
+            box-shadow: 0 8px 24px rgba(34, 197, 94, 0.4);
         }
-
 
         .modal-btn-primary:hover {
-            background: #16a34a;
-            transform: translateY(-2px);
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 32px rgba(34, 197, 94, 0.6);
         }
-
 
         .modal-btn-secondary {
-            background: var(--bg-tertiary);
+            background: linear-gradient(135deg, var(--bg-tertiary), #2d4a6f);
             color: white;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
         }
-
 
         .modal-btn-secondary:hover {
-            background: #2d4a6f;
-        }
-
-
-        .close {
-            color: var(--text-secondary);
-            float: right;
-            font-size: 32px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: color 0.3s ease;
-        }
-
-
-        .close:hover {
-            color: var(--text-primary);
+            background: linear-gradient(135deg, #2d4a6f, #1e3a5f);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
         }
 
         /* Game Timer Styles */
@@ -1697,7 +1985,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                 padding: 16px;
                 border-radius: 12px;
             }
-
+              
             .number-row {
                 gap: 6px;
                 margin-bottom: 10px;
@@ -1894,7 +2182,9 @@ $gameTimerStatus = 'playing'; // Game is in playing state
         /* Mobile Navigation and Container - Hidden by default */
         .mobile-header,
         .mobile-bottom-nav,
-        .mobile-game-container {
+        .mobile-game-container,
+        .side-drawer,
+        .drawer-overlay {
             display: none;
         }
 
@@ -2447,6 +2737,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
 
             /* Side Drawer */
             .side-drawer {
+                display: block;
                 position: fixed;
                 top: 0;
                 left: -280px;
@@ -2656,7 +2947,22 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                 border-radius: 4px;
             }
         }
+      @media (max-width: 768px) {
+        .mobile-bingo-board {
+            display: none;
+        }
+        .mobile-game-content {
+           display: none;
+        }
+        .mobile-game-container {
+            display: none;
+        }
+        .mobile-stats-panel {
+            display: none;
+        }
+        .
 
+      }
         @media (max-width: 480px) {
             .mobile-nav-text {
                 font-size: 10px;
@@ -3225,11 +3531,9 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                     } else {
                         cell.textContent = value;
                         cell.dataset.number = value;
-                        // Add click handler for manual marking
+                        // Add click handler for manual marking - use same logic as desktop
                         cell.addEventListener('click', function() {
-                            if (calledNumbers.has(parseInt(value))) {
-                                cell.classList.toggle('matched');
-                            }
+                            manuallyMarkCell(this);
                         });
                     }
                     grid.appendChild(cell);
@@ -3295,6 +3599,11 @@ $gameTimerStatus = 'playing'; // Game is in playing state
         }
         
         function playNumberVoice(number) {
+            // Prevent duplicate voice playback - check if number was already called
+            if (calledNumbers.has(number)) {
+                console.log('Number', number, 'already called, skipping voice playback');
+                return;
+            }
             playVoiceFile(`${number}.m4a`);
         }
         
@@ -3631,13 +3940,22 @@ $gameTimerStatus = 'playing'; // Game is in playing state
             }
             
             // Toggle the marked state with green color
-            if (cellElement.classList.contains('manually-marked')) {
+            // Support both 'manually-marked' and 'matched' classes for compatibility
+            const isMarked = cellElement.classList.contains('manually-marked') || 
+                           cellElement.classList.contains('matched');
+            
+            if (isMarked) {
                 cellElement.classList.remove('manually-marked');
+                cellElement.classList.remove('matched');
                 cellElement.style.background = ''; // Remove green background
                 cellElement.style.color = ''; // Remove white text
                 console.log('Unmarked number:', number);
             } else {
                 cellElement.classList.add('manually-marked');
+                // Also add 'matched' for mobile compatibility
+                if (cellElement.classList.contains('card-cell')) {
+                    cellElement.classList.add('matched');
+                }
                 cellElement.style.background = '#16a34a'; // Green background
                 cellElement.style.color = 'white'; // White text
                 console.log('Manually marked number:', number);
@@ -3660,10 +3978,11 @@ $gameTimerStatus = 'playing'; // Game is in playing state
             });
         }
 
-        // Check for bingo patterns
+        // Check for bingo patterns - Updated to match image patterns exactly
+        // Based on the 9 winning patterns shown in the bingo card image
         function checkBingoPattern() {
             const patterns = [];
-            
+
             // Build card grid for checking
             const grid = [];
             for (let row = 0; row < 5; row++) {
@@ -3671,46 +3990,309 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                 for (let col = 0; col < 5; col++) {
                     const letter = ['B', 'I', 'N', 'G', 'O'][col];
                     const value = playerCard[letter][row];
-                    const cellElement = document.querySelector(`[data-number="${value}"]`);
-                    // Check if cell is marked (either called or manually marked)
-                    const isMarked = value === 'FREE' || 
-                                    (cellElement && cellElement.classList.contains('manually-marked'));
-                    grid[row][col] = { value, isMarked, row, col };
+                    
+                    // Try multiple selectors to find the cell element
+                    // Desktop uses .bingo-cell, mobile might use .card-cell
+                    let cellElement = document.querySelector(`.bingo-cell[data-number="${value}"]`);
+                    if (!cellElement) {
+                        cellElement = document.querySelector(`.card-cell[data-number="${value}"]`);
+                    }
+                    if (!cellElement) {
+                        cellElement = document.querySelector(`[data-number="${value}"]`);
+                    }
+                    if (!cellElement && value !== 'FREE') {
+                        cellElement = document.getElementById(`cell-${value}`);
+                    }
+                    
+                    // Check if cell is marked:
+                    // 1. FREE space is always marked
+                    // 2. Called numbers are considered marked automatically
+                    // 3. Manual markings still highlight cells but no longer required for validation
+                    let isMarked = false;
+                    
+                    if (value === 'FREE') {
+                        isMarked = true;
+                    } else {
+                        const numberValue = parseInt(value);
+                        const wasCalled = calledNumbers.has(numberValue);
+                        const isManuallyMarked = cellElement && (
+                            cellElement.classList.contains('manually-marked') ||
+                            cellElement.classList.contains('matched') ||
+                            cellElement.classList.contains('called')
+                        );
+                        
+                        isMarked = wasCalled; // automatically treat called numbers as marked
+                        
+                        // Keep debug output if a called cell somehow lacks DOM references
+                        if (!isMarked && wasCalled) {
+                            console.log(`Cell ${value} (row ${row}, col ${col}, letter ${letter}): Called=${wasCalled}, ManuallyMarked=${isManuallyMarked}, Element=${!!cellElement}, Classes=${cellElement ? cellElement.className : 'none'}`);
+                        }
+                    }
+                    
+                    grid[row][col] = { value, isMarked, row, col, letter };
                 }
             }
+
+            // Debug: Log grid state for troubleshooting
+            console.log('=== Pattern Check Debug ===');
+            console.log('Called numbers:', Array.from(calledNumbers).sort((a,b) => a-b));
+            console.log('Grid marked state:', grid.map((row, rIdx) => 
+                row.map((cell, cIdx) => `${cell.value}:${cell.isMarked ? '✓' : '✗'}`).join(' ')
+            ));
+
+            // BASIC PATTERNS - These should be checked first as they are standard bingo wins
             
-            // Check rows
+            // Pattern: Full House (All 25 squares)
+            const allCells = grid.flat();
+            if (allCells.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'full-house',
+                    type: 'full-house',
+                    cells: allCells,
+                    name: 'Full House',
+                    description: 'All 25 squares marked'
+                });
+            }
+
+            // Pattern: Horizontal Lines (5 rows)
             for (let row = 0; row < 5; row++) {
                 if (grid[row].every(cell => cell.isMarked)) {
-                    patterns.push({ type: 'row', cells: grid[row], name: `Row ${row + 1}` });
+                    patterns.push({
+                        id: `row-${row + 1}`,
+                        type: 'row',
+                        cells: grid[row],
+                        name: `Horizontal Line ${row + 1}`,
+                        description: `Complete horizontal line (row ${row + 1})`
+                    });
                 }
             }
-            
-            // Check columns
+
+            // Pattern: Vertical Lines (5 columns) - THIS IS WHAT THE USER NEEDS!
             for (let col = 0; col < 5; col++) {
                 const column = grid.map(row => row[col]);
                 if (column.every(cell => cell.isMarked)) {
-                    patterns.push({ type: 'column', cells: column, name: `Column ${['B', 'I', 'N', 'G', 'O'][col]}` });
+                    const columnLetter = ['B', 'I', 'N', 'G', 'O'][col];
+                    patterns.push({
+                        id: `col-${columnLetter}`,
+                        type: 'column',
+                        cells: column,
+                        name: `Vertical Line ${columnLetter}`,
+                        description: `Complete vertical line (column ${columnLetter})`
+                    });
                 }
             }
-            
-            // Check diagonals
+
+            // Pattern: Diagonal Lines (2 diagonals)
             const diagonal1 = [grid[0][0], grid[1][1], grid[2][2], grid[3][3], grid[4][4]];
             if (diagonal1.every(cell => cell.isMarked)) {
-                patterns.push({ type: 'diagonal', cells: diagonal1, name: 'Diagonal (Top-Left to Bottom-Right)' });
+                patterns.push({
+                    id: 'diagonal-1',
+                    type: 'diagonal',
+                    cells: diagonal1,
+                    name: 'Diagonal Line (Top-Left to Bottom-Right)',
+                    description: 'Complete diagonal line from top-left to bottom-right'
+                });
             }
-            
+
             const diagonal2 = [grid[0][4], grid[1][3], grid[2][2], grid[3][1], grid[4][0]];
             if (diagonal2.every(cell => cell.isMarked)) {
-                patterns.push({ type: 'diagonal', cells: diagonal2, name: 'Diagonal (Top-Right to Bottom-Left)' });
+                patterns.push({
+                    id: 'diagonal-2',
+                    type: 'diagonal',
+                    cells: diagonal2,
+                    name: 'Diagonal Line (Top-Right to Bottom-Left)',
+                    description: 'Complete diagonal line from top-right to bottom-left'
+                });
             }
+
+            // SPECIAL PATTERNS - Additional winning patterns from the image
             
+            // Pattern 1: Four Corners + Center (5 squares)
+            // Top-left, top-right, center, bottom-left, bottom-right
+            const fourCornersCenter = [
+                grid[0][0], // Top-left
+                grid[0][4], // Top-right
+                grid[2][2], // Center (FREE)
+                grid[4][0], // Bottom-left
+                grid[4][4]  // Bottom-right
+            ];
+            if (fourCornersCenter.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'four-corners-center',
+                    type: 'corners-center',
+                    cells: fourCornersCenter,
+                    name: 'Four Corners + Center',
+                    description: 'Four corner squares plus the center square'
+                });
+            }
+
+            // Pattern 2: Frame/Border Pattern (Hollow Square - All outer edges)
+            // All squares in first row, last row, first column, and last column
+            // Inner 3x3 block remains unmarked
+            const framePattern = [
+                // Top row (all 5)
+                grid[0][0], grid[0][1], grid[0][2], grid[0][3], grid[0][4],
+                // Bottom row (all 5)
+                grid[4][0], grid[4][1], grid[4][2], grid[4][3], grid[4][4],
+                // Left column (excluding corners)
+                grid[1][0], grid[2][0], grid[3][0],
+                // Right column (excluding corners)
+                grid[1][4], grid[2][4], grid[3][4]
+            ];
+            if (framePattern.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'frame',
+                    type: 'frame',
+                    cells: framePattern,
+                    name: 'Frame/Border Pattern',
+                    description: 'Hollow square frame - all outer edge cells'
+                });
+            }
+
+            // Pattern 3: U Shape (Open at top)
+            // Entire bottom row + first and last columns from row 2 down to bottom
+            const uPattern = [
+                // Bottom row (all 5)
+                grid[4][0], grid[4][1], grid[4][2], grid[4][3], grid[4][4],
+                // First column from row 2 down (excluding bottom corner)
+                grid[2][0], grid[3][0],
+                // Last column from row 2 down (excluding bottom corner)
+                grid[2][4], grid[3][4]
+            ];
+            if (uPattern.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'u-pattern',
+                    type: 'u',
+                    cells: uPattern,
+                    name: 'U Shape Pattern',
+                    description: 'U shape open at top - bottom row + side columns'
+                });
+            }
+
+            // Pattern 4: Diagonal (Top-Left to Bottom-Right) - Already checked in basic patterns above
+            // This is a duplicate check, keeping for compatibility
+
+            // Pattern 5: Plus/Cross Pattern (Middle row + Middle column)
+            const plusPattern = [
+                // Middle row (all 5)
+                grid[2][0], grid[2][1], grid[2][2], grid[2][3], grid[2][4],
+                // Middle column (excluding center)
+                grid[0][2], grid[1][2], grid[3][2], grid[4][2]
+            ];
+            if (plusPattern.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'plus',
+                    type: 'plus',
+                    cells: plusPattern,
+                    name: 'Plus/Cross Pattern',
+                    description: 'Middle row + middle column forming a plus sign'
+                });
+            }
+
+            // Pattern 6: Four Corners + Inner Frame
+            // Four corners + hollow square frame around inner 3x3 block
+            const cornersInnerFrame = [
+                // Four corners
+                grid[0][0], grid[0][4], grid[4][0], grid[4][4],
+                // Inner frame top row (excluding corners)
+                grid[1][1], grid[1][2], grid[1][3],
+                // Inner frame bottom row (excluding corners)
+                grid[3][1], grid[3][2], grid[3][3],
+                // Inner frame left column (excluding corners)
+                grid[2][1],
+                // Inner frame right column (excluding corners)
+                grid[2][3]
+            ];
+            if (cornersInnerFrame.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'corners-inner-frame',
+                    type: 'corners-frame',
+                    cells: cornersInnerFrame,
+                    name: 'Four Corners + Inner Frame',
+                    description: 'Four corners plus inner 3x3 frame'
+                });
+            }
+
+            // Pattern 7: W/M Shape Pattern
+            // First and last columns entirely marked
+            // Second and fourth columns: top two + bottom two (middle unmarked)
+            // Middle column: only bottom square marked
+            const wmPattern = [
+                // First column (all 5)
+                grid[0][0], grid[1][0], grid[2][0], grid[3][0], grid[4][0],
+                // Last column (all 5)
+                grid[0][4], grid[1][4], grid[2][4], grid[3][4], grid[4][4],
+                // Second column: top two + bottom two
+                grid[0][1], grid[1][1], grid[3][1], grid[4][1],
+                // Fourth column: top two + bottom two
+                grid[0][3], grid[1][3], grid[3][3], grid[4][3],
+                // Middle column: only bottom square
+                grid[4][2]
+            ];
+            if (wmPattern.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'wm-pattern',
+                    type: 'wm',
+                    cells: wmPattern,
+                    name: 'W/M Shape Pattern',
+                    description: 'W or M shape pattern with side columns and partial middle columns'
+                });
+            }
+
+            // Pattern 8: Diamond Shape
+            // Middle row: three central squares
+            // Row above middle: only center square
+            // Row below middle: only center square
+            const diamondPattern = [
+                // Middle row: three central squares
+                grid[2][1], grid[2][2], grid[2][3],
+                // Row above middle: center square
+                grid[1][2],
+                // Row below middle: center square
+                grid[3][2]
+            ];
+            if (diamondPattern.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'diamond',
+                    type: 'diamond',
+                    cells: diamondPattern,
+                    name: 'Diamond Pattern',
+                    description: 'Diamond shape in the center of the grid'
+                });
+            }
+
+            // Pattern 9: Thick Cross/Starburst Pattern
+            // Plus sign (middle row + middle column) + four diagonal adjacent squares
+            const thickCrossPattern = [
+                // Middle row (all 5)
+                grid[2][0], grid[2][1], grid[2][2], grid[2][3], grid[2][4],
+                // Middle column (excluding center)
+                grid[0][2], grid[1][2], grid[3][2], grid[4][2],
+                // Four diagonal adjacent squares to center
+                grid[1][1], // Top-left of center
+                grid[1][3], // Top-right of center
+                grid[3][1], // Bottom-left of center
+                grid[3][3]  // Bottom-right of center
+            ];
+            if (thickCrossPattern.every(cell => cell.isMarked)) {
+                patterns.push({
+                    id: 'thick-cross',
+                    type: 'starburst',
+                    cells: thickCrossPattern,
+                    name: 'Thick Cross/Starburst Pattern',
+                    description: 'Plus sign with four diagonal adjacent squares forming a starburst'
+                });
+            }
+
             return patterns;
         }
 
 
         // Show bingo validation modal
         function showBingoModal(hasWon, patterns) {
+            gameActive = false;
+            localStorage.removeItem('bingoGameActive');
+
             const modal = document.getElementById('bingoModal');
             const modalTitle = document.getElementById('modalTitle');
             const modalSubtitle = document.getElementById('modalSubtitle');
@@ -3751,8 +4333,11 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                     gameActive = false;
                     console.log('🛑 Number calling stopped - Player won!');
                 }
-                
-                // Play stop voice
+
+                // Clear game active flag
+                localStorage.removeItem('bingoGameActive');
+
+                // Play stop voice immediately when game is won
                 playStopVoice();
             }
             
@@ -3766,12 +4351,22 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                     modalResult.className = 'modal-result win';
                     modalIcon.innerHTML = '🏆';
                     modalResultText.textContent = 'Winner!';
-                    modalResultDesc.textContent = `Pattern: ${patterns[0].name} - You won <?php echo $possibleWin; ?> ETB (Exact Prize)!`;
                     
-                    // Auto-claim ONLY the possible win amount (no 2x multiplier)
-                    const prizeAmount = <?php echo $possibleWin; ?>; // Exact amount only
+                    // Show all winning patterns
+                    const patternNames = patterns.map(p => p.name).join(', ');
+                    modalResultDesc.innerHTML = `
+                        <div style="margin-bottom: 15px;">
+                            <strong>Winning Pattern(s):</strong> ${patternNames}
+                        </div>
+                        <div style="font-size: 18px; color: var(--accent-gold); font-weight: 700;">
+                            Prize: <?php echo number_format($possibleWin, 2); ?> ETB
+                        </div>
+                    `;
                     
-                    fetch('config/game_manager.php', {
+                    // Auto-claim the possible win amount and add to wallet
+                    const prizeAmount = <?php echo $possibleWin; ?>;
+                    
+                    fetch('game-status.php', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/x-www-form-urlencoded',
@@ -3781,15 +4376,37 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                     .then(response => response.json())
                     .then(data => {
                         if (data.success) {
-                            console.log('✅ Prize claimed:', prizeAmount, 'ETB (exact amount)');
-                            modalResultDesc.textContent = `Pattern: ${patterns[0].name} - Prize of ${prizeAmount} ETB claimed successfully!`;
+                            console.log('✅ Prize claimed and added to wallet:', prizeAmount, 'ETB');
+                            modalResultDesc.innerHTML = `
+                                <div style="margin-bottom: 15px;">
+                                    <strong>Winning Pattern(s):</strong> ${patternNames}
+                                </div>
+                                <div style="font-size: 18px; color: var(--accent-green); font-weight: 700;">
+                                    ✅ Prize of ${prizeAmount.toLocaleString()} ETB claimed successfully and added to your wallet!
+                                </div>
+                            `;
                         } else {
                             console.error('❌ Failed to claim prize:', data.message);
-                            modalResultDesc.textContent = `Pattern: ${patterns[0].name} - Error claiming prize. Please contact support.`;
+                            modalResultDesc.innerHTML = `
+                                <div style="margin-bottom: 15px;">
+                                    <strong>Winning Pattern(s):</strong> ${patternNames}
+                                </div>
+                                <div style="font-size: 16px; color: var(--accent-red);">
+                                    ⚠️ Error claiming prize: ${data.message || 'Please contact support'}
+                                </div>
+                            `;
                         }
                     })
                     .catch(error => {
                         console.error('❌ Error claiming prize:', error);
+                        modalResultDesc.innerHTML = `
+                            <div style="margin-bottom: 15px;">
+                                <strong>Winning Pattern(s):</strong> ${patternNames}
+                            </div>
+                            <div style="font-size: 16px; color: var(--accent-red);">
+                                ⚠️ Connection error. Please contact support.
+                            </div>
+                        `;
                     });
                     
                     modalFooter.innerHTML = `
@@ -3797,7 +4414,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                             🎮 Play Again
                         </button>
                         <button class="modal-btn modal-btn-secondary" onclick="closeModal()">
-                            Close
+                            View Wallet
                         </button>
                     `;
                 } else {
@@ -3806,14 +4423,33 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                     modalResult.className = 'modal-result lose';
                     modalIcon.innerHTML = '❌';
                     modalResultText.textContent = 'Not a Winner';
-                    modalResultDesc.textContent = 'You need a complete row, column, or diagonal to win. Keep trying!';
+                    modalResultDesc.innerHTML = `
+                        <div style="margin-bottom: 10px;">You need to complete one of these winning patterns to win:</div>
+                        <ul style="text-align: left; margin: 10px 0; padding-left: 20px;">
+                            <li><strong>Basic Patterns:</strong></li>
+                            <li>• Full House (all 25 squares)</li>
+                            <li>• Any complete horizontal line (any row)</li>
+                            <li>• Any complete vertical line (any column - B, I, N, G, or O)</li>
+                            <li>• Any complete diagonal line</li>
+                            <li><strong>Special Patterns:</strong></li>
+                            <li>• Four Corners + Center</li>
+                            <li>• Frame/Border Pattern</li>
+                            <li>• U Shape Pattern</li>
+                            <li>• Plus/Cross Pattern</li>
+                            <li>• Four Corners + Inner Frame</li>
+                            <li>• W/M Shape Pattern</li>
+                            <li>• Diamond Pattern</li>
+                            <li>• Thick Cross/Starburst Pattern</li>
+                        </ul>
+                        <div style="margin-top: 15px;">Keep trying! Good luck! 🍀</div>
+                    `;
                     
                     modalFooter.innerHTML = `
-                        <button class="modal-btn modal-btn-primary" onclick="goToNewGame()">
-                            🎮 Play Again
-                        </button>
-                        <button class="modal-btn modal-btn-secondary" onclick="closeModal()">
+                        <button class="modal-btn modal-btn-primary" onclick="closeModal()">
                             Continue Playing
+                        </button>
+                        <button class="modal-btn modal-btn-secondary" onclick="goToNewGame()">
+                            New Game
                         </button>
                     `;
                 }
@@ -3850,7 +4486,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
             const bingoAchieved = hasWon ? 1 : 0;
             
             // Send AJAX request to save game history
-            fetch('config/game_manager.php', {
+            fetch('game-status.php', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
@@ -3887,7 +4523,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
             // Update user balance via AJAX
             const prizeAmount = <?php echo $possibleWin; ?>;
             
-            fetch('config/game_manager.php', {
+            fetch('game-status.php', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
@@ -3939,6 +4575,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
         
         // Go to new game
         function goToNewGame() {
+            localStorage.removeItem('bingoGameActive');
             window.location.href = 'betamount.php';
         }
 
@@ -3946,23 +4583,26 @@ $gameTimerStatus = 'playing'; // Game is in playing state
         // Call bingo
         function callBingo() {
             if (ballsCalledCount < 5) {
-                alert('Not enough numbers called yet! Wait for more numbers.');
                 return;
             }
-            
+
+            console.log('=== BINGO BUTTON CLICKED ===');
+            console.log('Called numbers:', Array.from(calledNumbers));
+            console.log('Balls called count:', ballsCalledCount);
+
             // Check for bingo patterns
             const patterns = checkBingoPattern();
+            console.log('Patterns found:', patterns);
             const hasWon = patterns.length > 0;
-            
-            // Save game history based on result
+            console.log('Has won:', hasWon);
+
             if (hasWon) {
                 saveGameHistory('won', true, patterns);
+                showBingoModal(true, patterns);
             } else {
                 saveGameHistory('lost', false, patterns);
+                showBingoModal(false, patterns);
             }
-            
-            // Show modal with result
-            showBingoModal(hasWon, patterns);
         }
 
 
@@ -4021,10 +4661,19 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                     const randomIndex = Math.floor(Math.random() * availableNumbers.length);
                     const number = availableNumbers[randomIndex];
                     
+                    // Check if number was already called (prevent duplicates)
+                    if (calledNumbers.has(number)) {
+                        console.log('Number', number, 'already called, removing from available and skipping');
+                        // Remove from available numbers if already called
+                        availableNumbers.splice(randomIndex, 1);
+                        return;
+                    }
+                    
                     // Remove from available numbers
                     availableNumbers.splice(randomIndex, 1);
                     
                     // Call the number (voice file and visual)
+                    // Note: playNumberVoice now checks for duplicates internally
                     playNumberVoice(number);
                     markCalledNumber(number);
                     
@@ -4039,6 +4688,7 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                         // Show game over message
                         setTimeout(() => {
                             alert('Game Over! All numbers have been called. No winner this round.');
+                            localStorage.removeItem('bingoGameActive');
                             window.location.href = 'betamount.php';
                         }, 2000);
                     }
@@ -4050,29 +4700,93 @@ $gameTimerStatus = 'playing'; // Game is in playing state
             }, 3000); // Call every 3 seconds
         }
 
-        // Prevent page refresh during number calling
-        window.addEventListener('beforeunload', function(e) {
+        function forceExitToLobby(reason = '') {
+            localStorage.removeItem('bingoGameActive');
+            const suffix = reason ? `?reason=${encodeURIComponent(reason)}` : '';
+            window.location.replace('betamount.php' + suffix);
+        }
+
+        // Prevent page refresh during number calling (no prompts, just lockout + penalty)
+        window.addEventListener('beforeunload', function() {
             if (gameActive && autoCallInterval) {
-                e.preventDefault();
-                e.returnValue = 'Numbers are being called! Are you sure you want to leave?';
-                return e.returnValue;
+                try {
+                    const payload = new URLSearchParams();
+                    payload.append('ajax_action', 'apply_refresh_penalty');
+                    payload.append('game_id', '<?php echo $gameId; ?>');
+                    payload.append('user_id', '<?php echo $currentUser['id']; ?>');
+                    payload.append('stake_amount', '<?php echo $cardPrice; ?>');
+                    navigator.sendBeacon('game-status.php', payload.toString());
+                } catch (err) {
+                    console.warn('Penalty beacon failed:', err);
+                }
+
+                localStorage.removeItem('bingoGameActive');
             }
         });
         
+        // Redirect when attempting to navigate away (back button / tab hide)
+        window.addEventListener('visibilitychange', function() {
+            if (document.hidden && gameActive) {
+                forceExitToLobby('locked');
+            }
+        });
+
+        history.pushState({ page: 'game' }, document.title, window.location.href);
+        window.addEventListener('popstate', function() {
+            if (gameActive) {
+                forceExitToLobby('locked');
+            }
+        });
+
         // Initialize game when page loads
         document.addEventListener('DOMContentLoaded', function() {
+            // Check for page refresh during active game
+            const gameActiveFlag = localStorage.getItem('bingoGameActive');
+            const gameId = <?php echo $gameId; ?>;
+            const userId = <?php echo $currentUser['id']; ?>;
+            const stakeAmount = <?php echo $cardPrice; ?>;
+
+            if (gameActiveFlag === 'true' && gameActive) {
+                // Page was refreshed during active game - apply penalty
+                console.log('Page refresh detected during active game - applying penalty');
+
+                fetch('game-status.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `ajax_action=apply_refresh_penalty&game_id=${gameId}&user_id=${userId}&stake_amount=${stakeAmount}`
+                })
+                .then(response => response.json())
+                .then(data => {
+                    console.log('Refresh penalty result:', data);
+                    localStorage.removeItem('bingoGameActive');
+                    window.location.href = data.success ? 'betamount.php?penalty=applied' : 'betamount.php?penalty=failed';
+                })
+                .catch(error => {
+                    console.error('Error applying penalty:', error);
+                    localStorage.removeItem('bingoGameActive');
+                    window.location.href = 'betamount.php?penalty=error';
+                });
+
+                return; // Stop further initialization
+            }
+
+            // Set flag that game is active (for refresh detection)
+            localStorage.setItem('bingoGameActive', 'true');
+
             initializeCardClickListeners(); // Initialize manual card marking
-            
+
             // Load initial called numbers display
             updateCalledNumbersDisplay();
-            
+
             // Start game immediately with voice
             gameStarted = true;
             gameActive = true;
-            
+
             // Play start voice
             playStartVoice();
-            
+
             // Start calling numbers after 2 seconds (wait for voice)
             setTimeout(() => {
                 startAutoCallNumbers();
@@ -4126,7 +4840,180 @@ $gameTimerStatus = 'playing'; // Game is in playing state
                 menu.style.display = menu.style.display === 'none' || menu.style.display === '' ? 'block' : 'none';
             }
         }
+
+        // Social Media Sharing Functions
+        function shareOnSocial(platform) {
+            const url = encodeURIComponent(window.location.href);
+            const title = encodeURIComponent('Join me in NetSa Bingo - Play Ethiopian Online Bingo & Win Real Money!');
+            const description = encodeURIComponent('Play NetSa Bingo game and win real money prizes! Join Ethiopian bingo players in exciting online bingo games.');
+            const hashtags = 'NetSaBingo,EthiopianBingo,OnlineBingo,WinMoney';
+
+            let shareUrl = '';
+
+            switch(platform) {
+                case 'facebook':
+                    shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${url}`;
+                    break;
+                case 'telegram':
+                    shareUrl = `https://t.me/share/url?url=${url}&text=${title}`;
+                    break;
+                case 'instagram':
+                    // Instagram doesn't support direct URL sharing, copy to clipboard instead
+                    copyShareLink();
+                    alert('Instagram sharing: Link copied to clipboard! You can now paste it in Instagram.');
+                    return;
+                case 'tiktok':
+                    // TikTok doesn't support direct URL sharing, copy to clipboard instead
+                    copyShareLink();
+                    alert('TikTok sharing: Link copied to clipboard! You can now paste it in TikTok.');
+                    return;
+                case 'twitter':
+                    shareUrl = `https://twitter.com/intent/tweet?url=${url}&text=${title}&hashtags=${hashtags}`;
+                    break;
+                case 'whatsapp':
+                    shareUrl = `https://wa.me/?text=${title}%20${url}`;
+                    break;
+                default:
+                    return;
+            }
+
+            if (shareUrl) {
+                window.open(shareUrl, '_blank', 'width=600,height=400');
+            }
+        }
+
+        function copyShareLink() {
+            const url = window.location.href;
+            const title = 'Join me in NetSa Bingo - Play Ethiopian Online Bingo & Win Real Money!';
+
+            // Try modern clipboard API first
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(`${title} ${url}`).then(() => {
+                    showShareMessage('Link copied to clipboard!');
+                }).catch(() => {
+                    fallbackCopyTextToClipboard(`${title} ${url}`);
+                });
+            } else {
+                fallbackCopyTextToClipboard(`${title} ${url}`);
+            }
+        }
+
+        function fallbackCopyTextToClipboard(text) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-999999px';
+            textArea.style.top = '-999999px';
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+
+            try {
+                document.execCommand('copy');
+                showShareMessage('Link copied to clipboard!');
+            } catch (err) {
+                console.error('Fallback: Oops, unable to copy', err);
+                showShareMessage('Failed to copy link. Please copy manually.');
+            }
+
+            document.body.removeChild(textArea);
+        }
+
+        function showShareMessage(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'share-message';
+            messageDiv.textContent = message;
+            messageDiv.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: linear-gradient(135deg, var(--accent-green), #16a34a);
+                color: white;
+                padding: 15px 20px;
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+                z-index: 10000;
+                font-weight: 600;
+                animation: slideIn 0.3s ease;
+            `;
+
+            document.body.appendChild(messageDiv);
+
+            setTimeout(() => {
+                messageDiv.style.animation = 'slideOut 0.3s ease';
+                setTimeout(() => {
+                    if (messageDiv.parentNode) {
+                        messageDiv.parentNode.removeChild(messageDiv);
+                    }
+                }, 300);
+            }, 3000);
+        }
+
+        // Add CSS animations for share messages
+        const shareStyle = document.createElement('style');
+        shareStyle.textContent = `
+            @keyframes slideIn {
+                from { transform: translateX(100%); opacity: 0; }
+                to { transform: translateX(0); opacity: 1; }
+            }
+            @keyframes slideOut {
+                from { transform: translateX(0); opacity: 1; }
+                to { transform: translateX(100%); opacity: 0; }
+            }
+        `;
+        document.head.appendChild(shareStyle);
     </script>
+
+    <!-- Social Media Sharing Section -->
+    <section class="social-sharing-section">
+        <div class="container">
+            <h2>Share Your NetSa Bingo Game</h2>
+            <p>Challenge friends to beat your score and join the excitement!</p>
+            <div class="social-share-buttons">
+                <!-- Facebook -->
+                <button class="share-btn facebook" onclick="shareOnSocial('facebook')" aria-label="Share on Facebook">
+                    <i class="fab fa-facebook-f"></i>
+                    <span>Facebook</span>
+                </button>
+
+                <!-- Telegram -->
+                <button class="share-btn telegram" onclick="shareOnSocial('telegram')" aria-label="Share on Telegram">
+                    <i class="fab fa-telegram"></i>
+                    <span>Telegram</span>
+                </button>
+
+                <!-- Instagram -->
+                <button class="share-btn instagram" onclick="shareOnSocial('instagram')" aria-label="Share on Instagram">
+                    <i class="fab fa-instagram"></i>
+                    <span>Instagram</span>
+                </button>
+
+                <!-- TikTok -->
+                <button class="share-btn tiktok" onclick="shareOnSocial('tiktok')" aria-label="Share on TikTok">
+                    <i class="fab fa-tiktok"></i>
+                    <span>TikTok</span>
+                </button>
+
+                <!-- Twitter/X -->
+                <button class="share-btn twitter" onclick="shareOnSocial('twitter')" aria-label="Share on Twitter">
+                    <i class="fab fa-twitter"></i>
+                    <span>Twitter</span>
+                </button>
+
+                <!-- WhatsApp -->
+                <button class="share-btn whatsapp" onclick="shareOnSocial('whatsapp')" aria-label="Share on WhatsApp">
+                    <i class="fab fa-whatsapp"></i>
+                    <span>WhatsApp</span>
+                </button>
+
+                <!-- Copy Link -->
+                <button class="share-btn copy-link" onclick="copyShareLink()" aria-label="Copy link">
+                    <i class="fas fa-link"></i>
+                    <span>Copy Link</span>
+                </button>
+            </div>
+        </div>
+    </section>
 
     <!-- Mobile Bottom Navigation -->
     <div class="mobile-bottom-nav">

@@ -1,237 +1,173 @@
 <?php
-session_start();
-require_once '../config/database.php';
-require_once '../config/game_functions.php';
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/activity_tracker.php';
 
-// Check if admin is logged in
+// Check if user is logged in and has admin role
 if (!isLoggedIn() || !hasRole('admin')) {
     header('Location: ../login.php');
     exit;
 }
 
-// Handle AJAX actions (same as original)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    header('Content-Type: application/json');
+// Get current user data
+$currentUser = getCurrentUser();
+
+// Track admin action
+trackAdminAction('view_referral_management', null, 'Admin viewed referral management page');
+
+// Initialize variables
+$message = '';
+$message_type = '';
+$action = $_GET['action'] ?? 'view';
+
+// Handle form submissions
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
     
-    try {
-        switch ($_POST['action']) {
-            case 'get_referral_stats':
-                echo json_encode(getReferralStats());
-                exit;
-                
-            case 'get_referrals':
-                $page = intval($_POST['page'] ?? 1);
-                $limit = intval($_POST['limit'] ?? 20);
-                $status = $_POST['status'] ?? 'all';
-                $search = $_POST['search'] ?? '';
-                
-                echo json_encode(getReferrals($page, $limit, $status, $search));
-                exit;
-                
-            case 'update_referral_status':
-                $referralId = intval($_POST['referral_id'] ?? 0);
-                $status = $_POST['status'] ?? 'pending';
-                $rewardAmount = floatval($_POST['reward_amount'] ?? 0);
-                
-                if ($referralId <= 0) {
-                    echo json_encode(['success' => false, 'message' => 'Invalid referral ID']);
-                    exit;
-                }
-                
-                if (updateReferralStatus($referralId, $status, $rewardAmount)) {
-                    echo json_encode(['success' => true, 'message' => 'Referral updated successfully']);
-                } else {
-                    echo json_encode(['success' => false, 'message' => 'Failed to update referral']);
-                }
-                exit;
-                
-            case 'pay_referral_reward':
-                $referralId = intval($_POST['referral_id'] ?? 0);
-                
-                if ($referralId <= 0) {
-                    echo json_encode(['success' => false, 'message' => 'Invalid referral ID']);
-                    exit;
-                }
-                
-                if (payReferralReward($referralId)) {
-                    echo json_encode(['success' => true, 'message' => 'Reward paid successfully']);
-                } else {
-                    echo json_encode(['success' => false, 'message' => 'Failed to pay reward']);
-                }
-                exit;
-                
-            case 'export_referrals':
-                $status = $_POST['status'] ?? 'all';
-                $search = $_POST['search'] ?? '';
-                
-                $csvData = exportReferralsCSV($status, $search);
-                if ($csvData) {
-                    echo json_encode(['success' => true, 'csv_data' => $csvData]);
-                } else {
-                    echo json_encode(['success' => false, 'message' => 'Failed to export referrals']);
-                }
-                exit;
-                
-            case 'create_referral':
-                $referrerUserId = intval($_POST['referrer_user_id'] ?? 0);
-                $referredUserId = intval($_POST['referred_user_id'] ?? 0);
-                $referralCode = $_POST['referral_code'] ?? '';
-                $rewardAmount = floatval($_POST['reward_amount'] ?? 10.00);
-                $status = $_POST['status'] ?? 'pending';
-                
-                if ($referrerUserId <= 0 || $referredUserId <= 0 || empty($referralCode)) {
-                    echo json_encode(['success' => false, 'message' => 'Invalid input data']);
-                    exit;
-                }
-                
-                $result = createReferral($referrerUserId, $referredUserId, $referralCode, $rewardAmount, $status);
-                echo json_encode($result);
-                exit;
-                
-            case 'get_referral_details':
-                $referralId = intval($_POST['referral_id'] ?? 0);
-                
-                if ($referralId <= 0) {
-                    echo json_encode(['success' => false, 'message' => 'Invalid referral ID']);
-                    exit;
-                }
-                
-                $result = getReferralDetails($referralId);
-                echo json_encode($result);
-                exit;
-        }
-    } catch (Exception $e) {
-        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    switch ($action) {
+        case 'update_referral_status':
+            handleUpdateReferralStatus();
+            break;
+        case 'process_referral_bonus':
+            handleProcessReferralBonus();
+            break;
+        case 'upgrade_user_role':
+            handleUpgradeUserRole();
+            break;
+        case 'create_referral_code':
+            handleCreateReferralCode();
+            break;
+        case 'update_settings':
+            handleUpdateSettings();
+            break;
     }
-    exit;
 }
 
-// Include all the functions from the original file
-function getReferralStats(): array {
+// Function to get referral statistics
+function getReferralStatistics() {
     $conn = getConnection();
+    $stats = [];
     
     try {
-        $stats = [];
-        
         // Total referrals
         $stmt = $conn->prepare("SELECT COUNT(*) as total FROM referrals");
         $stmt->execute();
-        $stats['total_referrals'] = $stmt->get_result()->fetch_assoc()['total'];
+        $result = $stmt->get_result();
+        $stats['total_referrals'] = $result->fetch_assoc()['total'];
         
         // Pending referrals
         $stmt = $conn->prepare("SELECT COUNT(*) as pending FROM referrals WHERE status = 'pending'");
         $stmt->execute();
-        $stats['pending_referrals'] = $stmt->get_result()->fetch_assoc()['pending'];
+        $result = $stmt->get_result();
+        $stats['pending_referrals'] = $result->fetch_assoc()['pending'];
         
         // Confirmed referrals
         $stmt = $conn->prepare("SELECT COUNT(*) as confirmed FROM referrals WHERE status = 'confirmed'");
         $stmt->execute();
-        $stats['confirmed_referrals'] = $stmt->get_result()->fetch_assoc()['confirmed'];
+        $result = $stmt->get_result();
+        $stats['confirmed_referrals'] = $result->fetch_assoc()['confirmed'];
         
         // Rewarded referrals
         $stmt = $conn->prepare("SELECT COUNT(*) as rewarded FROM referrals WHERE status = 'rewarded'");
         $stmt->execute();
-        $stats['rewarded_referrals'] = $stmt->get_result()->fetch_assoc()['rewarded'];
+        $result = $stmt->get_result();
+        $stats['rewarded_referrals'] = $result->fetch_assoc()['rewarded'];
         
-        // Total rewards paid
-        $stmt = $conn->prepare("SELECT SUM(reward_amount) as total_rewards FROM referrals WHERE status = 'rewarded'");
+        // Total bonus paid
+        $stmt = $conn->prepare("SELECT SUM(amount) as total_bonus FROM referral_bonus_transactions WHERE status = 'completed'");
         $stmt->execute();
-        $result = $stmt->get_result()->fetch_assoc();
-        $stats['total_rewards_paid'] = $result['total_rewards'] ?? 0;
+        $result = $stmt->get_result();
+        $stats['total_bonus_paid'] = $result->fetch_assoc()['total_bonus'] ?? 0;
         
-        // This month referrals
-        $stmt = $conn->prepare("SELECT COUNT(*) as this_month FROM referrals WHERE MONTH(created_at) = MONTH(CURRENT_DATE) AND YEAR(created_at) = YEAR(CURRENT_DATE)");
+        // Users upgraded to moderator
+        $stmt = $conn->prepare("SELECT COUNT(*) as moderators FROM users WHERE role = 'moderator'");
         $stmt->execute();
-        $stats['this_month_referrals'] = $stmt->get_result()->fetch_assoc()['this_month'];
-        
-        // Top referrers
-        $stmt = $conn->prepare("
-            SELECT u.username, u.email, COUNT(r.id) as referral_count, SUM(r.reward_amount) as total_earned
-            FROM referrals r
-            JOIN users u ON r.referrer_user_id = u.id
-            WHERE r.status = 'rewarded'
-            GROUP BY r.referrer_user_id
-            ORDER BY referral_count DESC
-            LIMIT 5
-        ");
-        $stmt->execute();
-        $stats['top_referrers'] = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        
-        return $stats;
+        $result = $stmt->get_result();
+        $stats['moderator_count'] = $result->fetch_assoc()['moderators'];
         
     } catch (Exception $e) {
-        error_log("Get referral stats error: " . $e->getMessage());
-        return [];
+        error_log("Get referral statistics error: " . $e->getMessage());
     }
+    
+    return $stats;
 }
 
-function getReferrals(int $page = 1, int $limit = 20, string $status = 'all', string $search = ''): array {
+// Function to get all referrals with pagination
+function getReferrals($page = 1, $limit = 50, $filters = []) {
     $conn = getConnection();
     $offset = ($page - 1) * $limit;
+    $referrals = [];
     
     try {
-        // Build WHERE clause
-        $where = [];
+        $where_clause = "WHERE 1=1";
         $params = [];
-        $types = '';
+        $types = "";
         
-        if ($status !== 'all') {
-            $where[] = "r.status = ?";
-            $params[] = $status;
-            $types .= 's';
+        // Apply filters
+        if (!empty($filters['status'])) {
+            $where_clause .= " AND r.status = ?";
+            $params[] = $filters['status'];
+            $types .= "s";
         }
         
-        if (!empty($search)) {
-            $where[] = "(u.username LIKE ? OR u.email LIKE ? OR r.referral_code LIKE ?)";
-            $searchParam = "%$search%";
-            $params[] = $searchParam;
-            $params[] = $searchParam;
-            $params[] = $searchParam;
-            $types .= 'sss';
+        if (!empty($filters['referrer_id'])) {
+            $where_clause .= " AND r.referrer_user_id = ?";
+            $params[] = $filters['referrer_id'];
+            $types .= "i";
         }
         
-        $whereClause = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
+        if (!empty($filters['date_from'])) {
+            $where_clause .= " AND DATE(r.created_at) >= ?";
+            $params[] = $filters['date_from'];
+            $types .= "s";
+        }
+        
+        if (!empty($filters['date_to'])) {
+            $where_clause .= " AND DATE(r.created_at) <= ?";
+            $params[] = $filters['date_to'];
+            $types .= "s";
+        }
         
         // Get total count
-        $countSql = "
-            SELECT COUNT(*) as total
-            FROM referrals r
-            JOIN users referrer ON r.referrer_user_id = referrer.id
-            JOIN users referred ON r.referred_user_id = referred.id
-            $whereClause
-        ";
-        
-        $stmt = $conn->prepare($countSql);
+        $count_sql = "SELECT COUNT(*) as total FROM referrals r $where_clause";
+        $stmt = $conn->prepare($count_sql);
         if (!empty($params)) {
             $stmt->bind_param($types, ...$params);
         }
         $stmt->execute();
         $total = $stmt->get_result()->fetch_assoc()['total'];
         
-        // Get referrals data
+        // Get referrals
         $sql = "
             SELECT r.*, 
-                   referrer.username as referrer_username, referrer.email as referrer_email,
-                   referred.username as referred_username, referred.email as referred_email
+                   u1.username as referrer_username, u1.role as referrer_role,
+                   u2.username as referred_username, u2.role as referred_role,
+                   rs.total_referrals as referrer_total_refs,
+                   rs.successful_referrals as referrer_successful_refs
             FROM referrals r
-            JOIN users referrer ON r.referrer_user_id = referrer.id
-            JOIN users referred ON r.referred_user_id = referred.id
-            $whereClause
+            LEFT JOIN users u1 ON r.referrer_user_id = u1.id
+            LEFT JOIN users u2 ON r.referred_user_id = u2.id
+            LEFT JOIN referral_statistics rs ON r.referrer_user_id = rs.user_id
+            $where_clause
             ORDER BY r.created_at DESC
             LIMIT ? OFFSET ?
         ";
         
-        $params[] = $limit;
-        $params[] = $offset;
-        $types .= 'ii';
-        
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
+        $all_params = array_merge($params, [$limit, $offset]);
+        $all_types = $types . "ii";
+        
+        if (!empty($all_params)) {
+            $stmt->bind_param($all_types, ...$all_params);
+        }
         $stmt->execute();
-        $referrals = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $result = $stmt->get_result();
+        
+        while ($row = $result->fetch_assoc()) {
+            $referrals[] = $row;
+        }
         
         return [
-            'referrals' => $referrals,
+            'data' => $referrals,
             'total' => $total,
             'page' => $page,
             'limit' => $limit,
@@ -241,7 +177,7 @@ function getReferrals(int $page = 1, int $limit = 20, string $status = 'all', st
     } catch (Exception $e) {
         error_log("Get referrals error: " . $e->getMessage());
         return [
-            'referrals' => [],
+            'data' => [],
             'total' => 0,
             'page' => $page,
             'limit' => $limit,
@@ -250,1663 +186,1548 @@ function getReferrals(int $page = 1, int $limit = 20, string $status = 'all', st
     }
 }
 
-function updateReferralStatus(int $referralId, string $status, float $rewardAmount = 0): bool {
+// Function to get referral settings
+function getReferralSettings() {
+    $conn = getConnection();
+    $settings = [];
+    
+    try {
+        $stmt = $conn->prepare("SELECT * FROM referral_settings WHERE is_active = 1 ORDER BY category, setting_key");
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        while ($row = $result->fetch_assoc()) {
+            $settings[$row['category']][$row['setting_key']] = [
+                'value' => $row['setting_value'],
+                'type' => $row['setting_type'],
+                'description' => $row['description']
+            ];
+        }
+        
+    } catch (Exception $e) {
+        error_log("Get referral settings error: " . $e->getMessage());
+    }
+    
+    return $settings;
+}
+
+// Function to get top referrers
+function getTopReferrers($limit = 10) {
+    $conn = getConnection();
+    $referrers = [];
+    
+    try {
+        $stmt = $conn->prepare("
+            SELECT u.id, u.username, u.role, u.email,
+                   rs.total_referrals, rs.successful_referrals, rs.total_bonus_earned,
+                   w.balance as wallet_balance
+            FROM users u
+            LEFT JOIN referral_statistics rs ON u.id = rs.user_id
+            LEFT JOIN wallets w ON u.id = w.user_id
+            WHERE u.status = 'active'
+            ORDER BY rs.successful_referrals DESC, rs.total_bonus_earned DESC
+            LIMIT ?
+        ");
+        $stmt->bind_param("i", $limit);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        while ($row = $result->fetch_assoc()) {
+            $referrers[] = $row;
+        }
+        
+    } catch (Exception $e) {
+        error_log("Get top referrers error: " . $e->getMessage());
+    }
+    
+    return $referrers;
+}
+
+// Handle update referral status
+function handleUpdateReferralStatus() {
+    global $message, $message_type;
+    
+    $referral_id = $_POST['referral_id'] ?? 0;
+    $new_status = $_POST['new_status'] ?? '';
+    $notes = $_POST['notes'] ?? '';
+    
+    if (empty($referral_id) || empty($new_status)) {
+        $message = "Invalid input data";
+        $message_type = "error";
+        return;
+    }
+    
     $conn = getConnection();
     
     try {
         $stmt = $conn->prepare("
             UPDATE referrals 
-            SET status = ?, reward_amount = ?, confirmed_at = IF(status = 'confirmed', NOW(), confirmed_at)
+            SET status = ?, notes = ?, confirmed_at = ? 
             WHERE id = ?
         ");
-        $stmt->bind_param("sdi", $status, $rewardAmount, $referralId);
-        return $stmt->execute();
+        
+        $confirmed_at = ($new_status === 'confirmed') ? date('Y-m-d H:i:s') : null;
+        $stmt->bind_param("sssi", $new_status, $notes, $confirmed_at, $referral_id);
+        $stmt->execute();
+        
+        trackAdminAction('update_referral_status', $referral_id, "Updated referral status to $new_status");
+        
+        $message = "Referral status updated successfully";
+        $message_type = "success";
         
     } catch (Exception $e) {
         error_log("Update referral status error: " . $e->getMessage());
-        return false;
+        $message = "Error updating referral status";
+        $message_type = "error";
     }
 }
 
-function payReferralReward(int $referralId): bool {
+// Handle process referral bonus
+function handleProcessReferralBonus() {
+    global $message, $message_type;
+    
+    $referral_id = $_POST['referral_id'] ?? 0;
+    $referrer_bonus = $_POST['referrer_bonus'] ?? 0;
+    $referred_bonus = $_POST['referred_bonus'] ?? 0;
+    
+    if (empty($referral_id)) {
+        $message = "Invalid referral ID";
+        $message_type = "error";
+        return;
+    }
+    
     $conn = getConnection();
     
     try {
         $conn->begin_transaction();
         
         // Get referral details
-        $stmt = $conn->prepare("SELECT * FROM referrals WHERE id = ? AND status = 'confirmed'");
-        $stmt->bind_param("i", $referralId);
+        $stmt = $conn->prepare("SELECT * FROM referrals WHERE id = ?");
+        $stmt->bind_param("i", $referral_id);
         $stmt->execute();
         $referral = $stmt->get_result()->fetch_assoc();
         
         if (!$referral) {
-            throw new Exception('Referral not found or not confirmed');
+            throw new Exception("Referral not found");
         }
         
-        // Update referral status to rewarded
-        $stmt = $conn->prepare("UPDATE referrals SET status = 'rewarded' WHERE id = ?");
-        $stmt->bind_param("i", $referralId);
+        // Update referral with bonus amounts
+        $stmt = $conn->prepare("
+            UPDATE referrals 
+            SET referrer_bonus_earned = ?, referred_bonus_paid = ?, status = 'rewarded'
+            WHERE id = ?
+        ");
+        $stmt->bind_param("ddi", $referrer_bonus, $referred_bonus, $referral_id);
         $stmt->execute();
         
-        // Add reward to referrer's balance
-        $stmt = $conn->prepare("UPDATE users SET balance = balance + ? WHERE id = ?");
-        $stmt->bind_param("di", $referral['reward_amount'], $referral['referrer_user_id']);
-        $stmt->execute();
+        // Add bonus to referrer wallet
+        if ($referrer_bonus > 0) {
+            $stmt = $conn->prepare("
+                INSERT INTO transactions (user_id, type, amount, description, status, created_at)
+                VALUES (?, 'credit', ?, ?, 'completed', NOW())
+            ");
+            $description = "Referral bonus from {$referral['referred_user_id']}";
+            $stmt->bind_param("ids", $referral['referrer_user_id'], $referrer_bonus, $description);
+            $stmt->execute();
+            
+            // Update wallet balance
+            $stmt = $conn->prepare("
+                UPDATE wallets SET balance = balance + ? WHERE user_id = ?
+            ");
+            $stmt->bind_param("di", $referrer_bonus, $referral['referrer_user_id']);
+            $stmt->execute();
+            
+            // Log referral bonus transaction
+            $stmt = $conn->prepare("
+                INSERT INTO referral_bonus_transactions 
+                (referral_id, user_id, transaction_type, amount, status, processed_at, processed_by)
+                VALUES (?, ?, 'referrer_bonus', ?, 'completed', NOW(), ?)
+            ");
+            $stmt->bind_param("iidi", $referral_id, $referral['referrer_user_id'], $referrer_bonus, $_SESSION['user_id']);
+            $stmt->execute();
+        }
+        
+        // Add bonus to referred user wallet
+        if ($referred_bonus > 0) {
+            $stmt = $conn->prepare("
+                INSERT INTO transactions (user_id, type, amount, description, status, created_at)
+                VALUES (?, 'credit', ?, ?, 'completed', NOW())
+            ");
+            $description = "Welcome bonus for joining via referral";
+            $stmt->bind_param("ids", $referral['referred_user_id'], $referred_bonus, $description);
+            $stmt->execute();
+            
+            // Update wallet balance
+            $stmt = $conn->prepare("
+                UPDATE wallets SET balance = balance + ? WHERE user_id = ?
+            ");
+            $stmt->bind_param("di", $referred_bonus, $referral['referred_user_id']);
+            $stmt->execute();
+            
+            // Log referral bonus transaction
+            $stmt = $conn->prepare("
+                INSERT INTO referral_bonus_transactions 
+                (referral_id, user_id, transaction_type, amount, status, processed_at, processed_by)
+                VALUES (?, ?, 'referred_bonus', ?, 'completed', NOW(), ?)
+            ");
+            $stmt->bind_param("iidi", $referral_id, $referral['referred_user_id'], $referred_bonus, $_SESSION['user_id']);
+            $stmt->execute();
+        }
         
         $conn->commit();
-        return true;
+        
+        trackAdminAction('process_referral_bonus', $referral_id, "Processed referral bonus: Referrer: $referrer_bonus, Referred: $referred_bonus");
+        
+        $message = "Referral bonus processed successfully";
+        $message_type = "success";
         
     } catch (Exception $e) {
         $conn->rollback();
-        error_log("Pay referral reward error: " . $e->getMessage());
-        return false;
+        error_log("Process referral bonus error: " . $e->getMessage());
+        $message = "Error processing referral bonus: " . $e->getMessage();
+        $message_type = "error";
     }
 }
 
-function exportReferralsCSV(string $status = 'all', string $search = ''): string {
+// Handle upgrade user role
+function handleUpgradeUserRole() {
+    global $message, $message_type;
+    
+    $user_id = $_POST['user_id'] ?? 0;
+    $new_role = $_POST['new_role'] ?? '';
+    $reason = $_POST['reason'] ?? '';
+    
+    if (empty($user_id) || empty($new_role)) {
+        $message = "Invalid input data";
+        $message_type = "error";
+        return;
+    }
+    
     $conn = getConnection();
     
     try {
-        // Build WHERE clause
-        $where = [];
-        $params = [];
-        $types = '';
+        $conn->begin_transaction();
         
-        if ($status !== 'all') {
-            $where[] = "r.status = ?";
-            $params[] = $status;
-            $types .= 's';
-        }
-        
-        if (!empty($search)) {
-            $where[] = "(u.username LIKE ? OR u.email LIKE ? OR r.referral_code LIKE ?)";
-            $searchParam = "%$search%";
-            $params[] = $searchParam;
-            $params[] = $searchParam;
-            $params[] = $searchParam;
-            $types .= 'sss';
-        }
-        
-        $whereClause = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
-        
-        $sql = "
-            SELECT r.id, r.referral_code, r.reward_amount, r.reward_currency, r.status, r.created_at, r.confirmed_at,
-                   referrer.username as referrer_username, referrer.email as referrer_email,
-                   referred.username as referred_username, referred.email as referred_email
-            FROM referrals r
-            JOIN users referrer ON r.referrer_user_id = referrer.id
-            JOIN users referred ON r.referred_user_id = referred.id
-            $whereClause
-            ORDER BY r.created_at DESC
-        ";
-        
-        $stmt = $conn->prepare($sql);
-        if (!empty($params)) {
-            $stmt->bind_param($types, ...$params);
-        }
+        // Get current user role
+        $stmt = $conn->prepare("SELECT role FROM users WHERE id = ?");
+        $stmt->bind_param("i", $user_id);
         $stmt->execute();
-        $result = $stmt->get_result();
+        $user = $stmt->get_result()->fetch_assoc();
         
-        $csv = "ID,Referral Code,Referrer Username,Referrer Email,Referred Username,Referred Email,Reward Amount,Reward Currency,Status,Created At,Confirmed At\n";
-        
-        while ($row = $result->fetch_assoc()) {
-            $csv .= sprintf(
-                "%d,%s,%s,%s,%s,%s,%.8f,%s,%s,%s,%s\n",
-                $row['id'],
-                '"' . str_replace('"', '""', $row['referral_code']) . '"',
-                '"' . str_replace('"', '""', $row['referrer_username']) . '"',
-                '"' . str_replace('"', '""', $row['referrer_email']) . '"',
-                '"' . str_replace('"', '""', $row['referred_username']) . '"',
-                '"' . str_replace('"', '""', $row['referred_email']) . '"',
-                $row['reward_amount'],
-                $row['reward_currency'],
-                $row['status'],
-                $row['created_at'],
-                $row['confirmed_at'] ?? 'N/A'
-            );
+        if (!$user) {
+            throw new Exception("User not found");
         }
         
-        return $csv;
+        // Update user role
+        $stmt = $conn->prepare("UPDATE users SET role = ? WHERE id = ?");
+        $stmt->bind_param("si", $new_role, $user_id);
+        $stmt->execute();
+        
+        // Log role upgrade
+        $stmt = $conn->prepare("
+            INSERT INTO role_upgrade_history 
+            (user_id, previous_role, new_role, upgrade_reason, upgraded_by, upgrade_type)
+            VALUES (?, ?, ?, ?, ?, 'manual')
+        ");
+        $stmt->bind_param("isssi", $user_id, $user['role'], $new_role, $reason, $_SESSION['user_id']);
+        $stmt->execute();
+        
+        $conn->commit();
+        
+        trackAdminAction('upgrade_user_role', $user_id, "Manually upgraded user role to $new_role: $reason");
+        
+        $message = "User role upgraded successfully";
+        $message_type = "success";
         
     } catch (Exception $e) {
-        error_log("Export referrals error: " . $e->getMessage());
-        return '';
+        $conn->rollback();
+        error_log("Upgrade user role error: " . $e->getMessage());
+        $message = "Error upgrading user role: " . $e->getMessage();
+        $message_type = "error";
     }
 }
 
-function createReferral(int $referrerUserId, int $referredUserId, string $referralCode, float $rewardAmount, string $status): array {
+// Handle create referral code
+function handleCreateReferralCode() {
+    global $message, $message_type;
+    
+    $user_id = $_POST['user_id'] ?? 0;
+    
+    if (empty($user_id)) {
+        $message = "Invalid user ID";
+        $message_type = "error";
+        return;
+    }
+    
     $conn = getConnection();
     
     try {
-        // Validate users exist
-        $stmt = $conn->prepare("SELECT id FROM users WHERE id IN (?, ?)");
-        $stmt->bind_param("ii", $referrerUserId, $referredUserId);
-        $stmt->execute();
-        $result = $stmt->get_result();
+        // Generate unique referral code
+        do {
+            $referral_code = generateReferralCode();
+            
+            $stmt = $conn->prepare("SELECT id FROM referrals WHERE referral_code = ?");
+            $stmt->bind_param("s", $referral_code);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            
+        } while ($result->num_rows > 0);
         
-        if ($result->num_rows < 2) {
-            return ['success' => false, 'message' => 'One or both users do not exist'];
-        }
-        
-        // Check if referral already exists
-        $stmt = $conn->prepare("SELECT id FROM referrals WHERE referrer_user_id = ? AND referred_user_id = ?");
-        $stmt->bind_param("ii", $referrerUserId, $referredUserId);
+        // Check if user already has a referral code (look for entries with NULL referred_user_id)
+        $stmt = $conn->prepare("SELECT id FROM referrals WHERE referrer_user_id = ? AND referred_user_id IS NULL LIMIT 1");
+        $stmt->bind_param("i", $user_id);
         $stmt->execute();
         $existing = $stmt->get_result()->fetch_assoc();
         
         if ($existing) {
-            return ['success' => false, 'message' => 'Referral already exists for these users'];
+            $message = "User already has a referral code";
+            $message_type = "error";
+            return;
         }
         
-        // Create referral
+        // Create referral entry with NULL referred_user_id (will be updated when someone uses the code)
         $stmt = $conn->prepare("
-            INSERT INTO referrals (referrer_user_id, referred_user_id, referral_code, reward_amount, reward_currency, status) 
-            VALUES (?, ?, ?, ?, 'ETB', ?)
+            INSERT INTO referrals (referrer_user_id, referred_user_id, referral_code, status, notes)
+            VALUES (?, NULL, ?, 'pending', 'Generated by admin')
         ");
-        $stmt->bind_param("iisds", $referrerUserId, $referredUserId, $referralCode, $rewardAmount, $status);
+        $stmt->bind_param("is", $user_id, $referral_code);
+        $stmt->execute();
         
-        if ($stmt->execute()) {
-            return ['success' => true, 'message' => 'Referral created successfully', 'referral_id' => $conn->insert_id];
-        } else {
-            return ['success' => false, 'message' => 'Failed to create referral'];
-        }
+        trackAdminAction('create_referral_code', $user_id, "Generated referral code: $referral_code");
+        
+        $message = "Referral code created successfully: $referral_code";
+        $message_type = "success";
         
     } catch (Exception $e) {
-        error_log("Create referral error: " . $e->getMessage());
-        return ['success' => false, 'message' => 'Database error: ' . $e->getMessage()];
+        error_log("Create referral code error: " . $e->getMessage());
+        $message = "Error creating referral code: " . $e->getMessage();
+        $message_type = "error";
     }
 }
 
-function getReferralDetails(int $referralId): array {
+// Handle update settings
+function handleUpdateSettings() {
+    global $message, $message_type;
+    
+    $settings = $_POST['settings'] ?? [];
+    
+    if (empty($settings)) {
+        $message = "No settings provided";
+        $message_type = "error";
+        return;
+    }
+    
     $conn = getConnection();
     
     try {
-        $stmt = $conn->prepare("
-            SELECT r.*, 
-                   referrer.id as referrer_id, referrer.username as referrer_username, referrer.email as referrer_email, referrer.role as referrer_role,
-                   referred.id as referred_id, referred.username as referred_username, referred.email as referred_email, referred.role as referred_role
-            FROM referrals r
-            JOIN users referrer ON r.referrer_user_id = referrer.id
-            JOIN users referred ON r.referred_user_id = referred.id
-            WHERE r.id = ?
-        ");
-        $stmt->bind_param("i", $referralId);
-        $stmt->execute();
-        $result = $stmt->get_result()->fetch_assoc();
+        $conn->begin_transaction();
         
-        if ($result) {
-            return ['success' => true, 'referral' => $result];
-        } else {
-            return ['success' => false, 'message' => 'Referral not found'];
+        foreach ($settings as $key => $value) {
+            $stmt = $conn->prepare("
+                UPDATE referral_settings 
+                SET setting_value = ?, updated_at = NOW()
+                WHERE setting_key = ?
+            ");
+            $stmt->bind_param("ss", $value, $key);
+            $stmt->execute();
         }
+        
+        $conn->commit();
+        
+        trackAdminAction('update_referral_settings', null, "Updated referral settings");
+        
+        $message = "Settings updated successfully";
+        $message_type = "success";
         
     } catch (Exception $e) {
-        error_log("Get referral details error: " . $e->getMessage());
-        return ['success' => false, 'message' => 'Database error'];
+        $conn->rollback();
+        error_log("Update settings error: " . $e->getMessage());
+        $message = "Error updating settings: " . $e->getMessage();
+        $message_type = "error";
     }
 }
 
-$pageTitle = "Referral Management";
-include 'includes/header.php';
-include 'includes/sidebar.php';
+
+// Get current page and filters
+$page = max(1, intval($_GET['page'] ?? 1));
+$filters = [
+    'status' => $_GET['status'] ?? '',
+    'referrer_id' => $_GET['referrer_id'] ?? '',
+    'date_from' => $_GET['date_from'] ?? '',
+    'date_to' => $_GET['date_to'] ?? ''
+];
+
+// Get data
+$stats = getReferralStatistics();
+$referrals = getReferrals($page, 50, $filters);
+$settings = getReferralSettings();
+$topReferrers = getTopReferrers(10);
 ?>
 
-<!-- Main Content Area -->
-<div class="main-content">
-    <div class="content-wrapper">
-        <!-- Page Header -->
-        <div class="page-header">
-            <div class="page-header-content">
-                <div class="page-title-section">
-                    <h1 class="page-title">
-                        <i class="fas fa-gift me-3"></i>Referral Management
-                    </h1>
-                    <p class="page-subtitle">Manage user referrals and reward programs</p>
-                </div>
-                <div class="page-actions">
-                    <button class="btn btn-primary" onclick="showCreateModal()">
-                        <i class="fas fa-plus me-2"></i>Create Referral
-                    </button>
-                    <button class="btn btn-success" onclick="exportReferrals()">
-                        <i class="fas fa-download me-2"></i>Export CSV
-                    </button>
-                    <button class="btn btn-outline-light" onclick="refreshReferrals()">
-                        <i class="fas fa-sync me-2"></i>Refresh
-                    </button>
-                </div>
-            </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Referral Management - NetSA Bingo Admin</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="../assets/css/style.css" rel="stylesheet">
+    <style>
+        /* Dashboard-style stats cards */
+         :root {
+            --primary-color: #6366f1;
+            --secondary-color: #8b5cf6;
+            --success-color: #10b981;
+            --danger-color: #ef4444;
+            --warning-color: #f59e0b;
+            --info-color: #3b82f6;
+            --dark-color: #1f2937;
+            --light-color: #f3f4f6;
+            --sidebar-width: 280px;
+            --header-height: 70px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            padding-top: var(--header-height);
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            padding: 2rem;
+            min-height: calc(100vh - var(--header-height));
+            transition: margin-left 0.3s ease;
+        }
+
+        .main-content.sidebar-collapsed {
+            margin-left: 80px;
+        }
+
+        /* Dashboard Header */
+        .dashboard-header {
+            margin-bottom: 2rem;
+        }
+
+        .dashboard-title {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--dark-color);
+            margin-bottom: 0.5rem;
+        }
+
+        .dashboard-subtitle {
+            color: #6b7280;
+            font-size: 1rem;
+        }
+
+        .stats-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+            border-left: 4px solid transparent;
+        }
+        
+        .stats-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .stats-card.primary {
+            border-left-color: #6366f1;
+        }
+        
+        .stats-card.success {
+            border-left-color: #10b981;
+        }
+        
+        .stats-card.warning {
+            border-left-color: #f59e0b;
+        }
+        
+        .stats-card.info {
+            border-left-color: #3b82f6;
+        }
+        
+        .stats-card.danger {
+            border-left-color: #ef4444;
+        }
+        
+        .stats-card.secondary {
+            border-left-color: #8b5cf6;
+        }
+        
+        .stats-number {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #1f2937;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stats-label {
+            font-size: 0.875rem;
+            color: #6b7280;
+            font-weight: 500;
+        }
+        
+        .stats-icon {
+            position: absolute;
+            right: 1rem;
+            top: 1rem;
+            font-size: 2rem;
+            opacity: 0.1;
+        }
+        
+        /* Referral table styling */
+        .referral-table {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        .table-header {
+            background: #f9fafb;
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid #e5e7eb;
+            display: flex;
+            justify-content: between;
+            align-items: center;
+        }
+        
+        .table-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: #1f2937;
+            margin: 0;
+        }
+        
+        .filter-section {
+            background: #f9fafb;
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        
+        .badge-status {
+            padding: 0.375rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        
+        .action-btn {
+            padding: 0.375rem 0.625rem;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            transition: all 0.2s ease;
+            border: 1px solid;
+        }
+        
+        .action-btn:hover {
+            transform: translateY(-1px);
+        }
+        
+        /* Top referrers card */
+        .top-referrer-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+            border-left: 3px solid #6366f1;
+        }
+        
+        .top-referrer-card:hover {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+        
+        .referral-avatar {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 1.125rem;
+        }
+        
+        .top-referrers-section {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        /* Dashboard header styling */
+        .dashboard-header {
+            margin-bottom: 2rem;
+        }
+        
+        .dashboard-title {
+            font-size: 1.875rem;
+            font-weight: 700;
+            color: #1f2937;
+            margin-bottom: 0.5rem;
+        }
+        
+        .dashboard-subtitle {
+            font-size: 1rem;
+            color: #6b7280;
+            margin: 0;
+        }
+        
+        /* Button styling */
+        .btn-primary {
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+            border: none;
+            border-radius: 8px;
+            padding: 0.625rem 1.25rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+        
+        .btn-outline-primary {
+            border-color: #6366f1;
+            color: #6366f1;
+            border-radius: 8px;
+            padding: 0.625rem 1.25rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-outline-primary:hover {
+            background: #6366f1;
+            border-color: #6366f1;
+            transform: translateY(-2px);
+        }
+        
+        /* Form styling */
+        .form-select, .form-control {
+            border-radius: 8px;
+            border: 1px solid #e5e7eb;
+            padding: 0.625rem 0.875rem;
+            transition: all 0.2s ease;
+        }
+        
+        .form-select:focus, .form-control:focus {
+            border-color: #6366f1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+        
+        /* Table styling */
+        .table {
+            margin: 0;
+        }
+        
+        .table th {
+            background: #f9fafb;
+            font-weight: 600;
+            color: #374151;
+            border-bottom: 1px solid #e5e7eb;
+            padding: 1rem;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        
+        .table td {
+            padding: 1rem;
+            vertical-align: middle;
+            border-bottom: 1px solid #f3f4f6;
+        }
+        
+        .table tbody tr:hover {
+            background: #f9fafb;
+        }
+        
+        /* User info styling */
+        .user-info-cell {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        
+        .user-details {
+            flex: 1;
+        }
+        
+        .user-name {
+            font-weight: 600;
+            color: #1f2937;
+            font-size: 0.875rem;
+        }
+        
+        .user-role {
+            font-size: 0.75rem;
+            color: #6b7280;
+            text-transform: capitalize;
+        }
+        
+        /* Pagination styling */
+        .pagination {
+            margin: 0;
+        }
+        
+        .page-link {
+            border: none;
+            color: #6b7280;
+            padding: 0.5rem 0.75rem;
+            margin: 0 0.125rem;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+        }
+        
+        .page-link:hover {
+            background: #f3f4f6;
+            color: #6366f1;
+        }
+        
+        .page-item.active .page-link {
+            background: #6366f1;
+            color: white;
+        }
+        
+        /* Alert styling */
+        .alert {
+            border-radius: 8px;
+            border: none;
+            padding: 1rem 1.25rem;
+        }
+        
+        /* Modal styling */
+        .modal-content {
+            border-radius: 12px;
+            border: none;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .modal-header {
+            border-bottom: 1px solid #e5e7eb;
+            padding: 1.5rem;
+        }
+        
+        .modal-title {
+            font-weight: 600;
+            color: #1f2937;
+        }
+        
+        .modal-body {
+            padding: 1.5rem;
+        }
+        
+        .modal-footer {
+            border-top: 1px solid #e5e7eb;
+            padding: 1.5rem;
+        }
+    </style>
+</head>
+<body>
+    <?php include 'includes/header.php'; ?>
+    <?php include 'includes/sidebar.php'; ?>
+    
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+        <!-- Dashboard Header -->
+        <div class="dashboard-header">
+            <h1 class="dashboard-title">Referral Management</h1>
+            <p class="dashboard-subtitle">Manage referral system, bonuses, and role upgrades for your NetSA Bingo platform.</p>
         </div>
 
-        <!-- Statistics Dashboard -->
-        <div class="stats-grid">
-            <div class="stat-card stat-card-primary">
-                <div class="stat-icon">
-                    <i class="fas fa-users"></i>
+        <div class="container-fluid py-4">
+
+            <!-- Alert Message -->
+            <?php if ($message): ?>
+                <div class="alert alert-<?php echo $message_type; ?> alert-dismissible fade show" role="alert">
+                    <?php echo htmlspecialchars($message); ?>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
-                <div class="stat-content">
-                    <h2 class="stat-number" id="totalReferrals">0</h2>
-                    <p class="stat-label">Total Referrals</p>
-                    <div class="stat-change">
-                        <i class="fas fa-arrow-up"></i>
-                        <span>All time</span>
+            <?php endif; ?>
+
+            <!-- Action Buttons -->
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createReferralModal">
+                        <i class="fas fa-plus me-2"></i>Create Referral Code
+                    </button>
+                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#settingsModal">
+                        <i class="fas fa-cog me-2"></i>Settings
+                    </button>
+                </div>
+            </div>
+
+            <!-- Statistics Cards -->
+            <div class="row mb-4">
+                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                    <div class="stats-card primary position-relative">
+                        <div class="stats-icon">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <div class="stats-number"><?php echo number_format($stats['total_referrals']); ?></div>
+                        <div class="stats-label">Total Referrals</div>
+                    </div>
+                </div>
+                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                    <div class="stats-card warning position-relative">
+                        <div class="stats-icon">
+                            <i class="fas fa-clock"></i>
+                        </div>
+                        <div class="stats-number"><?php echo number_format($stats['pending_referrals']); ?></div>
+                        <div class="stats-label">Pending</div>
+                    </div>
+                </div>
+                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                    <div class="stats-card info position-relative">
+                        <div class="stats-icon">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <div class="stats-number"><?php echo number_format($stats['confirmed_referrals']); ?></div>
+                        <div class="stats-label">Confirmed</div>
+                    </div>
+                </div>
+                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                    <div class="stats-card success position-relative">
+                        <div class="stats-icon">
+                            <i class="fas fa-gift"></i>
+                        </div>
+                        <div class="stats-number"><?php echo number_format($stats['rewarded_referrals']); ?></div>
+                        <div class="stats-label">Rewarded</div>
+                    </div>
+                </div>
+                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                    <div class="stats-card secondary position-relative">
+                        <div class="stats-icon">
+                            <i class="fas fa-coins"></i>
+                        </div>
+                        <div class="stats-number"><?php echo number_format($stats['total_bonus_paid'], 2); ?></div>
+                        <div class="stats-label">Total Bonus Paid (ETB)</div>
+                    </div>
+                </div>
+                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                    <div class="stats-card danger position-relative">
+                        <div class="stats-icon">
+                            <i class="fas fa-user-shield"></i>
+                        </div>
+                        <div class="stats-number"><?php echo number_format($stats['moderator_count']); ?></div>
+                        <div class="stats-label">Moderators</div>
                     </div>
                 </div>
             </div>
 
-            <div class="stat-card stat-card-warning">
-                <div class="stat-icon">
-                    <i class="fas fa-clock"></i>
-                </div>
-                <div class="stat-content">
-                    <h2 class="stat-number" id="pendingReferrals">0</h2>
-                    <p class="stat-label">Pending</p>
-                    <div class="stat-change">
-                        <i class="fas fa-hourglass-half"></i>
-                        <span>Awaiting confirmation</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card stat-card-info">
-                <div class="stat-icon">
-                    <i class="fas fa-check-circle"></i>
-                </div>
-                <div class="stat-content">
-                    <h2 class="stat-number" id="confirmedReferrals">0</h2>
-                    <p class="stat-label">Confirmed</p>
-                    <div class="stat-change">
-                        <i class="fas fa-check"></i>
-                        <span>Ready for payment</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card stat-card-success">
-                <div class="stat-icon">
-                    <i class="fas fa-dollar-sign"></i>
-                </div>
-                <div class="stat-content">
-                    <h2 class="stat-number" id="rewardedReferrals">0</h2>
-                    <p class="stat-label">Rewarded</p>
-                    <div class="stat-change">
-                        <i class="fas fa-money-bill-wave"></i>
-                        <span>Paid out</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Additional Stats -->
-        <div class="additional-stats">
-            <div class="stat-card">
-                <div class="stat-content">
-                    <h6 class="stat-label">Total Rewards Paid</h6>
-                    <h4 class="stat-number" id="totalRewardsPaid">$0.00</h4>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-content">
-                    <h6 class="stat-label">This Month Referrals</h6>
-                    <h4 class="stat-number" id="thisMonthReferrals">0</h4>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-content">
-                    <h6 class="stat-label">Top Referrer</h6>
-                    <h4 class="stat-number" id="topReferrer">-</h4>
-                </div>
-            </div>
-        </div>
-
-        <!-- Main Content Card -->
-        <div class="content-card">
-            <div class="card-header-modern">
-                <div class="card-title-section">
-                    <h5 class="card-title">
-                        <i class="fas fa-list me-2"></i>Referrals List
-                    </h5>
-                    <span class="card-subtitle">Manage and monitor all referral activities</span>
-                </div>
-                <div class="card-filters">
-                    <div class="filter-group">
-                        <select id="statusFilter" class="form-select-modern" onchange="loadReferrals()">
-                            <option value="all">All Status</option>
-                            <option value="pending">Pending</option>
-                            <option value="confirmed">Confirmed</option>
-                            <option value="rewarded">Rewarded</option>
-                            <option value="rejected">Rejected</option>
-                        </select>
-                    </div>
-                    <div class="filter-group">
-                        <div class="search-input-wrapper">
-                            <i class="fas fa-search"></i>
-                            <input type="text" id="searchInput" class="search-input-modern" placeholder="Search referrals..." onkeyup="handleSearch(event)">
+            <div class="row">
+                <!-- Referrals Table -->
+                <div class="col-lg-8">
+                    <div class="referral-table">
+                        <div class="table-header">
+                            <h5 class="table-title mb-0">Referral List</h5>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="exportReferrals()">
+                                    <i class="fas fa-download me-1"></i>Export
+                                </button>
+                                <button type="button" class="btn btn-sm btn-primary" onclick="refreshReferrals()">
+                                    <i class="fas fa-sync me-1"></i>Refresh
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- Filters -->
+                        <div class="filter-section">
+                            <form method="GET" class="row g-3">
+                                <div class="col-md-3">
+                                    <select name="status" class="form-select">
+                                        <option value="">All Status</option>
+                                        <option value="pending" <?php echo $filters['status'] === 'pending' ? 'selected' : ''; ?>>Pending</option>
+                                        <option value="confirmed" <?php echo $filters['status'] === 'confirmed' ? 'selected' : ''; ?>>Confirmed</option>
+                                        <option value="rewarded" <?php echo $filters['status'] === 'rewarded' ? 'selected' : ''; ?>>Rewarded</option>
+                                        <option value="rejected" <?php echo $filters['status'] === 'rejected' ? 'selected' : ''; ?>>Rejected</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <input type="text" name="referrer_id" class="form-control" placeholder="Referrer ID" value="<?php echo htmlspecialchars($filters['referrer_id']); ?>">
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="date" name="date_from" class="form-control" value="<?php echo htmlspecialchars($filters['date_from']); ?>">
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="date" name="date_to" class="form-control" value="<?php echo htmlspecialchars($filters['date_to']); ?>">
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-primary w-100">
+                                        <i class="fas fa-filter me-1"></i>Filter
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                        
+                        <!-- Table -->
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Referrer</th>
+                                        <th>Referred User</th>
+                                        <th>Code</th>
+                                        <th>Status</th>
+                                        <th>Bonus</th>
+                                        <th>Created</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($referrals['data'] as $referral): ?>
+                                        <tr>
+                                            <td>
+                                                <span class="badge bg-light text-dark">#<?php echo $referral['id']; ?></span>
+                                            </td>
+                                            <td>
+                                                <div class="user-info-cell">
+                                                    <div class="referral-avatar">
+                                                        <?php echo strtoupper(substr($referral['referrer_username'] ?? 'U', 0, 2)); ?>
+                                                    </div>
+                                                    <div class="user-details">
+                                                        <div class="user-name"><?php echo htmlspecialchars($referral['referrer_username'] ?? 'Unknown'); ?></div>
+                                                        <div class="user-role"><?php echo htmlspecialchars($referral['referrer_role'] ?? 'user'); ?></div>
+                                                        <?php if ($referral['referrer_successful_refs'] > 0): ?>
+                                                            <small class="text-success">
+                                                                <i class="fas fa-check-circle"></i> <?php echo $referral['referrer_successful_refs']; ?> successful
+                                                            </small>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <?php if ($referral['referred_user_id'] && $referral['referred_username']): ?>
+                                                    <div class="user-info-cell">
+                                                        <div class="referral-avatar">
+                                                            <?php echo strtoupper(substr($referral['referred_username'], 0, 2)); ?>
+                                                        </div>
+                                                        <div class="user-details">
+                                                            <div class="user-name"><?php echo htmlspecialchars($referral['referred_username']); ?></div>
+                                                            <div class="user-role"><?php echo htmlspecialchars($referral['referred_role'] ?? 'user'); ?></div>
+                                                        </div>
+                                                    </div>
+                                                <?php else: ?>
+                                                    <div class="text-muted">
+                                                        <i class="fas fa-user-clock me-2"></i>
+                                                        <span>Awaiting referral</span>
+                                                        <br><small class="text-muted">Code ready for use</small>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <code class="bg-light px-2 py-1 rounded"><?php echo htmlspecialchars($referral['referral_code']); ?></code>
+                                            </td>
+                                            <td>
+                                                <?php
+                                                $status_classes = [
+                                                    'pending' => 'bg-warning',
+                                                    'confirmed' => 'bg-info',
+                                                    'rewarded' => 'bg-success',
+                                                    'rejected' => 'bg-danger'
+                                                ];
+                                                $status_class = $status_classes[$referral['status']] ?? 'bg-secondary';
+                                                ?>
+                                                <span class="badge <?php echo $status_class; ?> badge-status">
+                                                    <?php echo ucfirst($referral['status']); ?>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div class="small">
+                                                    <?php if ($referral['referrer_bonus_earned'] > 0): ?>
+                                                        <div class="text-success mb-1">
+                                                            <i class="fas fa-arrow-up"></i> <?php echo number_format($referral['referrer_bonus_earned'], 2); ?> ETB
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <?php if ($referral['referred_bonus_paid'] > 0): ?>
+                                                        <div class="text-primary mb-1">
+                                                            <i class="fas fa-gift"></i> <?php echo number_format($referral['referred_bonus_paid'], 2); ?> ETB
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <?php if ($referral['deposit_amount'] > 0): ?>
+                                                        <div class="text-muted">
+                                                            <i class="fas fa-coins"></i> <?php echo number_format($referral['deposit_amount'], 2); ?> ETB
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <?php if (!$referral['referred_user_id']): ?>
+                                                        <div class="text-muted">
+                                                            <i class="fas fa-clock"></i> Awaiting user
+                                                        </div>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div class="small">
+                                                    <div class="text-muted"><?php echo date('M j, Y', strtotime($referral['created_at'])); ?></div>
+                                                    <div class="text-muted"><?php echo date('H:i', strtotime($referral['created_at'])); ?></div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div class="btn-group btn-group-sm" role="group">
+                                                    <button type="button" class="btn btn-outline-primary action-btn" 
+                                                            onclick="viewReferral(<?php echo $referral['id']; ?>)"
+                                                            title="View Details">
+                                                        <i class="fas fa-eye"></i>
+                                                    </button>
+                                                    <?php if ($referral['status'] === 'confirmed'): ?>
+                                                        <button type="button" class="btn btn-success action-btn" 
+                                                                onclick="processBonus(<?php echo $referral['id']; ?>)"
+                                                                title="Process Bonus">
+                                                            <i class="fas fa-gift"></i>
+                                                        </button>
+                                                    <?php endif; ?>
+                                                    <?php if (in_array($referral['status'], ['pending', 'confirmed'])): ?>
+                                                        <button type="button" class="btn btn-outline-secondary action-btn" 
+                                                                onclick="updateStatus(<?php echo $referral['id']; ?>)"
+                                                                title="Update Status">
+                                                            <i class="fas fa-edit"></i>
+                                                        </button>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <!-- Pagination -->
+                        <div class="p-3 border-top bg-light">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div class="text-muted">
+                                    Showing <?php echo ($referrals['page'] - 1) * $referrals['limit'] + 1; ?> to 
+                                    <?php echo min($referrals['page'] * $referrals['limit'], $referrals['total']); ?> 
+                                    of <?php echo $referrals['total']; ?> entries
+                                </div>
+                                <?php if ($referrals['total_pages'] > 1): ?>
+                                    <nav>
+                                        <ul class="pagination pagination-sm mb-0">
+                                            <?php for ($i = 1; $i <= $referrals['total_pages']; $i++): ?>
+                                                <li class="page-item <?php echo $i === $page ? 'active' : ''; ?>">
+                                                    <a class="page-link" href="?page=<?php echo $i; ?>&status=<?php echo urlencode($filters['status']); ?>&referrer_id=<?php echo urlencode($filters['referrer_id']); ?>&date_from=<?php echo urlencode($filters['date_from']); ?>&date_to=<?php echo urlencode($filters['date_to']); ?>">
+                                                        <?php echo $i; ?>
+                                                    </a>
+                                                </li>
+                                            <?php endfor; ?>
+                                        </ul>
+                                    </nav>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </div>
-                    <div class="filter-group">
-                        <select id="limitSelect" class="form-select-modern" onchange="loadReferrals()">
-                            <option value="20">20 per page</option>
-                            <option value="50">50 per page</option>
-                            <option value="100">100 per page</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="card-body-modern">
-                <div class="table-responsive-modern">
-                    <table class="data-table-modern">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Referral Code</th>
-                                <th>Referrer</th>
-                                <th>Referred User</th>
-                                <th>Reward Amount</th>
-                                <th>Status</th>
-                                <th>Created</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="referralsTableBody">
-                            <tr>
-                                <td colspan="9" class="text-center py-5">
-                                    <div class="loading-spinner">
-                                        <div class="spinner"></div>
-                                        <p>Loading referrals...</p>
-                                    </div>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
                 </div>
                 
-                <!-- Pagination -->
-                <div class="pagination-modern" id="paginationWrapper">
-                    <!-- Pagination will be loaded dynamically -->
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Create Referral Modal -->
-<div class="modal-modern" id="createReferralModal">
-    <div class="modal-backdrop" onclick="closeCreateModal()"></div>
-    <div class="modal-content-modern">
-        <div class="modal-header-modern" style="background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white;">
-            <div class="modal-title-section">
-                <i class="fas fa-plus me-2"></i>
-                <h5 class="modal-title">Create New Referral</h5>
-            </div>
-            <button class="modal-close-btn" onclick="closeCreateModal()">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        <div class="modal-body-modern">
-            <form id="createReferralForm">
-                <div class="mb-3">
-                    <label class="form-label">Referrer User ID</label>
-                    <input type="number" name="referrer_user_id" class="form-select-modern" required>
-                    <small class="text-muted">Enter the user ID of the referrer</small>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Referred User ID</label>
-                    <input type="number" name="referred_user_id" class="form-select-modern" required>
-                    <small class="text-muted">Enter the user ID of the referred user</small>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Referral Code</label>
-                    <input type="text" name="referral_code" class="form-select-modern" required>
-                    <small class="text-muted">Enter or generate a referral code</small>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Reward Amount (ETB)</label>
-                    <input type="number" name="reward_amount" class="form-select-modern" value="10.00" step="0.01" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Status</label>
-                    <select name="status" class="form-select-modern">
-                        <option value="pending">Pending</option>
-                        <option value="confirmed">Confirmed</option>
-                        <option value="rewarded">Rewarded</option>
-                    </select>
-                </div>
-            </form>
-        </div>
-        <div class="modal-footer-modern">
-            <button class="btn btn-secondary" onclick="closeCreateModal()">Cancel</button>
-            <button class="btn btn-primary" onclick="createReferral()">
-                <i class="fas fa-plus me-2"></i>Create Referral
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- View Referral Modal -->
-<div class="modal-modern" id="viewReferralModal">
-    <div class="modal-backdrop" onclick="closeViewModal()"></div>
-    <div class="modal-content-modern" style="max-width: 600px;">
-        <div class="modal-header-modern" style="background: linear-gradient(135deg, #3b82f6, #60a5fa); color: white;">
-            <div class="modal-title-section">
-                <i class="fas fa-eye me-2"></i>
-                <h5 class="modal-title">Referral Details</h5>
-            </div>
-            <button class="modal-close-btn" onclick="closeViewModal()">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        <div class="modal-body-modern" id="viewReferralContent">
-            <!-- Content will be loaded dynamically -->
-        </div>
-        <div class="modal-footer-modern">
-            <button class="btn btn-secondary" onclick="closeViewModal()">Close</button>
-        </div>
-    </div>
-</div>
-
-<!-- Edit Referral Modal -->
-<div class="modal-modern" id="editReferralModal">
-    <div class="modal-backdrop" onclick="closeEditModal()"></div>
-    <div class="modal-content-modern">
-        <div class="modal-header-modern modal-header-warning">
-            <div class="modal-title-section">
-                <i class="fas fa-edit me-2"></i>
-                <h5 class="modal-title">Edit Referral</h5>
-            </div>
-            <button class="modal-close-btn" onclick="closeEditModal()">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        <div class="modal-body-modern" id="editReferralContent">
-            <!-- Content will be loaded dynamically -->
-        </div>
-        <div class="modal-footer-modern">
-            <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
-            <button class="btn btn-warning" onclick="saveReferral()">
-                <i class="fas fa-save me-2"></i>Save Changes
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- Custom CSS Styles -->
-<style>
-/* Main Content Styles */
-.main-content {
-    margin-left: 280px;
-    min-height: calc(100vh - 70px);
-    background: #f8fafc;
-    transition: margin-left 0.3s ease;
-    padding: 2rem;
-}
-
-.content-wrapper {
-    max-width: 1400px;
-    margin: 0 auto;
-}
-
-/* Page Header */
-.page-header {
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-    border-radius: 16px;
-    padding: 2rem;
-    margin-bottom: 2rem;
-    box-shadow: 0 10px 30px rgba(99, 102, 241, 0.2);
-}
-
-.page-header-content {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.page-title {
-    color: white;
-    font-size: 2rem;
-    font-weight: 700;
-    margin: 0;
-    display: flex;
-    align-items: center;
-}
-
-.page-subtitle {
-    color: rgba(255, 255, 255, 0.8);
-    margin: 0.5rem 0 0 0;
-    font-size: 1rem;
-}
-
-.page-actions {
-    display: flex;
-    gap: 1rem;
-}
-
-/* Statistics Grid */
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1.5rem;
-    margin-bottom: 2rem;
-}
-
-.stat-card {
-    background: white;
-    border-radius: 16px;
-    padding: 1.5rem;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-    transition: all 0.3s ease;
-    border: 1px solid #e5e7eb;
-    position: relative;
-    overflow: hidden;
-}
-
-.stat-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 4px;
-    background: linear-gradient(90deg, var(--card-color, #6366f1), var(--card-color-light, #8b5cf6));
-}
-
-.stat-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
-}
-
-.stat-card-primary { --card-color: #6366f1; --card-color-light: #8b5cf6; }
-.stat-card-warning { --card-color: #f59e0b; --card-color-light: #fbbf24; }
-.stat-card-success { --card-color: #10b981; --card-color-light: #22c55e; }
-.stat-card-info { --card-color: #3b82f6; --card-color-light: #60a5fa; }
-
-.stat-icon {
-    width: 60px;
-    height: 60px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.5rem;
-    color: white;
-    margin-bottom: 1rem;
-    background: linear-gradient(135deg, var(--card-color), var(--card-color-light));
-    box-shadow: 0 4px 16px rgba(var(--card-color-rgb, 99, 102, 241), 0.3);
-}
-
-.stat-content {
-    flex: 1;
-}
-
-.stat-number {
-    font-size: 2.5rem;
-    font-weight: 700;
-    color: #1f2937;
-    margin: 0 0 0.5rem 0;
-    line-height: 1;
-}
-
-.stat-label {
-    color: #6b7280;
-    font-size: 0.9rem;
-    margin: 0 0 1rem 0;
-    font-weight: 500;
-}
-
-.stat-change {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.8rem;
-    color: #10b981;
-}
-
-.stat-change i {
-    font-size: 0.7rem;
-}
-
-/* Additional Stats */
-.additional-stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 1.5rem;
-    margin-bottom: 2rem;
-}
-
-.stat-card-gradient {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border: none;
-    color: white;
-}
-
-.stat-card-gradient .stat-content h6 {
-    color: rgba(255, 255, 255, 0.8);
-}
-
-.stat-card-gradient .stat-content h4 {
-    color: white;
-}
-
-/* Content Card */
-.content-card {
-    background: white;
-    border-radius: 16px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-    border: 1px solid #e5e7eb;
-    overflow: hidden;
-}
-
-.card-header-modern {
-    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-    padding: 1.5rem;
-    border-bottom: 1px solid #e5e7eb;
-}
-
-.card-title-section {
-    margin-bottom: 1rem;
-}
-
-.card-title {
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: #1f2937;
-    margin: 0;
-    display: flex;
-    align-items: center;
-}
-
-.card-subtitle {
-    color: #6b7280;
-    font-size: 0.9rem;
-    margin-top: 0.25rem;
-}
-
-.card-filters {
-    display: flex;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.filter-group {
-    min-width: 200px;
-}
-
-.form-select-modern {
-    width: 100%;
-    padding: 0.75rem 1rem;
-    border: 2px solid #e5e7eb;
-    border-radius: 10px;
-    background: white;
-    font-size: 0.9rem;
-    transition: all 0.3s ease;
-}
-
-.form-select-modern:focus {
-    outline: none;
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-}
-
-.search-input-wrapper {
-    position: relative;
-}
-
-.search-input-wrapper i {
-    position: absolute;
-    left: 1rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #6b7280;
-}
-
-.search-input-modern {
-    width: 100%;
-    padding: 0.75rem 1rem 0.75rem 2.5rem;
-    border: 2px solid #e5e7eb;
-    border-radius: 10px;
-    background: white;
-    font-size: 0.9rem;
-    transition: all 0.3s ease;
-}
-
-.search-input-modern:focus {
-    outline: none;
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-}
-
-/* Table Styles */
-.table-responsive-modern {
-    overflow-x: auto;
-}
-
-.data-table-modern {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-.data-table-modern th {
-    background: #f8fafc;
-    padding: 1rem;
-    text-align: left;
-    font-weight: 600;
-    color: #374151;
-    border-bottom: 2px solid #e5e7eb;
-    font-size: 0.9rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.data-table-modern td {
-    padding: 1rem;
-    border-bottom: 1px solid #f3f4f6;
-    vertical-align: middle;
-}
-
-.data-table-modern tbody tr {
-    transition: background-color 0.2s ease;
-}
-
-.data-table-modern tbody tr:hover {
-    background-color: #f8fafc;
-}
-
-/* Action Buttons */
-.action-buttons {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.btn-action {
-    width: 36px;
-    height: 36px;
-    border: none;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    font-size: 0.9rem;
-}
-
-.btn-edit {
-    background: #f59e0b;
-    color: white;
-}
-
-.btn-edit:hover {
-    background: #d97706;
-    transform: translateY(-2px);
-}
-
-.btn-success {
-    background: #10b981;
-    color: white;
-}
-
-.btn-success:hover {
-    background: #059669;
-    transform: translateY(-2px);
-}
-
-/* Pagination */
-.pagination-modern {
-    display: flex;
-    justify-content: between;
-    align-items: center;
-    padding: 1.5rem;
-    border-top: 1px solid #e5e7eb;
-    gap: 1rem;
-}
-
-.pagination-info {
-    color: #6b7280;
-    font-size: 0.9rem;
-}
-
-.pagination {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.page-link {
-    padding: 0.5rem 1rem;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    background: white;
-    color: #374151;
-    text-decoration: none;
-    transition: all 0.3s ease;
-    font-size: 0.9rem;
-}
-
-.page-link:hover {
-    background: #f8fafc;
-    border-color: #6366f1;
-    color: #6366f1;
-}
-
-.page-link.active {
-    background: #6366f1;
-    border-color: #6366f1;
-    color: white;
-}
-
-/* Modal Styles */
-.modal-modern {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 9999;
-    display: none;
-    align-items: center;
-    justify-content: center;
-}
-
-.modal-modern.show {
-    display: flex;
-}
-
-.modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
-    z-index: 1;
-}
-
-.modal-content-modern {
-    position: relative;
-    background: white;
-    border-radius: 16px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-    max-width: 500px;
-    width: 90%;
-    max-height: 90vh;
-    overflow-y: auto;
-    animation: modalSlideIn 0.3s ease;
-    z-index: 2;
-}
-
-@keyframes modalSlideIn {
-    from {
-        opacity: 0;
-        transform: scale(0.9) translateY(-20px);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-    }
-}
-
-.modal-header-modern {
-    padding: 1.5rem;
-    border-bottom: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.modal-header-warning {
-    background: linear-gradient(135deg, #f59e0b, #fbbf24);
-    color: white;
-}
-
-.modal-title-section {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.modal-title {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 600;
-}
-
-.modal-close-btn {
-    background: rgba(255, 255, 255, 0.2);
-    border: none;
-    color: white;
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
-
-.modal-close-btn:hover {
-    background: rgba(255, 255, 255, 0.3);
-}
-
-.modal-body-modern {
-    padding: 1.5rem;
-}
-
-.modal-footer-modern {
-    padding: 1.5rem;
-    border-top: 1px solid #e5e7eb;
-    display: flex;
-    gap: 1rem;
-    justify-content: flex-end;
-}
-
-/* Loading Spinner */
-.loading-spinner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    padding: 2rem;
-}
-
-.spinner {
-    width: 40px;
-    height: 40px;
-    border: 4px solid #e5e7eb;
-    border-top: 4px solid #6366f1;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
-
-/* Badge Styles */
-.badge {
-    padding: 0.25rem 0.75rem;
-    border-radius: 20px;
-    font-size: 0.8rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.bg-warning { background: #f59e0b; color: white; }
-.bg-info { background: #3b82f6; color: white; }
-.bg-success { background: #10b981; color: white; }
-.bg-danger { background: #ef4444; color: white; }
-.bg-secondary { background: #6b7280; color: white; }
-
-/* Responsive Design */
-@media (max-width: 1200px) {
-    .main-content {
-        margin-left: 80px;
-    }
-    
-    .stats-grid {
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    }
-}
-
-@media (max-width: 768px) {
-    .main-content {
-        margin-left: 0;
-        padding: 1rem;
-    }
-    
-    .page-header-content {
-        flex-direction: column;
-        gap: 1rem;
-        text-align: center;
-    }
-    
-    .page-actions {
-        justify-content: center;
-    }
-    
-    .card-filters {
-        flex-direction: column;
-    }
-    
-    .filter-group {
-        min-width: auto;
-    }
-    
-    .stats-grid {
-        grid-template-columns: 1fr;
-    }
-    
-    .additional-stats {
-        grid-template-columns: 1fr;
-    }
-}
-
-/* Collapsed Sidebar Support */
-.admin-sidebar.collapsed + .main-content {
-    margin-left: 80px;
-}
-
-/* Button Styles */
-.btn {
-    padding: 0.75rem 1.5rem;
-    border: none;
-    border-radius: 10px;
-    font-size: 0.9rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    text-decoration: none;
-}
-
-.btn-primary {
-    background: linear-gradient(135deg, #6366f1, #8b5cf6);
-    color: white;
-}
-
-.btn-primary:hover {
-    background: linear-gradient(135deg, #5558dd, #7c3aed);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(99, 102, 241, 0.3);
-}
-
-.btn-success {
-    background: linear-gradient(135deg, #10b981, #22c55e);
-    color: white;
-}
-
-.btn-success:hover {
-    background: linear-gradient(135deg, #059669, #16a34a);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(16, 185, 129, 0.3);
-}
-
-.btn-warning {
-    background: linear-gradient(135deg, #f59e0b, #fbbf24);
-    color: white;
-}
-
-.btn-warning:hover {
-    background: linear-gradient(135deg, #d97706, #f59e0b);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(245, 158, 11, 0.3);
-}
-
-.btn-secondary {
-    background: #6b7280;
-    color: white;
-}
-
-.btn-secondary:hover {
-    background: #4b5563;
-    transform: translateY(-2px);
-}
-
-.btn-outline-light {
-    background: transparent;
-    color: white;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-}
-
-.btn-outline-light:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.5);
-}
-
-/* Form Styles */
-.form-label {
-    display: block;
-    font-weight: 600;
-    color: #374151;
-    margin-bottom: 0.5rem;
-    font-size: 0.9rem;
-}
-
-.mb-3 {
-    margin-bottom: 1rem;
-}
-
-.text-muted {
-    color: #6b7280;
-    font-size: 0.85rem;
-}
-
-/* User Info Styles */
-.user-info {
-    display: flex;
-    flex-direction: column;
-}
-
-.user-name {
-    font-weight: 600;
-    color: #1f2937;
-    margin-bottom: 0.25rem;
-}
-</style>
-
-<!-- Bootstrap JS -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<!-- SweetAlert2 -->
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-<script>
-let currentPage = 1;
-let currentLimit = 20;
-let currentStatus = 'all';
-let currentSearch = '';
-
-// Load statistics
-function loadStats() {
-    fetch('?action=get_referral_stats', {
-        method: 'POST'
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success !== false) {
-            animateNumber('totalReferrals', data.total_referrals || 0);
-            animateNumber('pendingReferrals', data.pending_referrals || 0);
-            animateNumber('confirmedReferrals', data.confirmed_referrals || 0);
-            animateNumber('rewardedReferrals', data.rewarded_referrals || 0);
-            
-            document.getElementById('totalRewardsPaid').textContent = '$' + (data.total_rewards_paid || 0).toFixed(2);
-            document.getElementById('thisMonthReferrals').textContent = data.this_month_referrals || 0;
-            
-            if (data.top_referrers && data.top_referrers.length > 0) {
-                document.getElementById('topReferrer').textContent = data.top_referrers[0].username;
-            }
-        }
-    })
-    .catch(error => {
-        console.error('Error loading stats:', error);
-    });
-}
-
-// Animate number counting
-function animateNumber(elementId, targetNumber) {
-    const element = document.getElementById(elementId);
-    const startNumber = parseInt(element.textContent) || 0;
-    const duration = 1000;
-    const steps = 30;
-    const increment = (targetNumber - startNumber) / steps;
-    let current = startNumber;
-    let step = 0;
-    
-    const timer = setInterval(() => {
-        step++;
-        current += increment;
-        
-        if (step >= steps) {
-            element.textContent = targetNumber;
-            clearInterval(timer);
-        } else {
-            element.textContent = Math.round(current);
-        }
-    }, duration / steps);
-}
-
-// Load referrals
-function loadReferrals(page = 1) {
-    currentPage = page;
-    currentStatus = document.getElementById('statusFilter').value;
-    currentLimit = parseInt(document.getElementById('limitSelect').value);
-    
-    // Show loading state
-    const tbody = document.getElementById('referralsTableBody');
-    tbody.innerHTML = `
-        <tr>
-            <td colspan="9" class="text-center py-5">
-                <div class="loading-spinner">
-                    <div class="spinner"></div>
-                    <p>Loading referrals...</p>
-                </div>
-            </td>
-        </tr>
-    `;
-    
-    const formData = new FormData();
-    formData.append('action', 'get_referrals');
-    formData.append('page', currentPage);
-    formData.append('limit', currentLimit);
-    formData.append('status', currentStatus);
-    formData.append('search', currentSearch);
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success !== false) {
-            renderReferralsTable(data.referrals);
-            renderPagination(data);
-        } else {
-            Swal.fire('Error', data.message, 'error');
-        }
-    })
-    .catch(error => {
-        console.error('Error loading referrals:', error);
-        Swal.fire('Error', 'Failed to load referrals', 'error');
-    });
-}
-
-// Render referrals table
-function renderReferralsTable(referrals) {
-    const tbody = document.getElementById('referralsTableBody');
-    
-    if (referrals.length === 0) {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="9" class="text-center py-5">
-                    <div class="text-center">
-                        <i class="fas fa-search fa-3x text-muted mb-3"></i>
-                        <p class="text-muted">No referrals found</p>
+                <!-- Top Referrers -->
+                <div class="col-lg-4">
+                    <div class="top-referrers-section">
+                        <div class="table-header">
+                            <h5 class="table-title mb-0">
+                                <i class="fas fa-trophy me-2 text-warning"></i>Top Referrers
+                            </h5>
+                        </div>
+                        <div class="p-3">
+                            <?php foreach ($topReferrers as $index => $referrer): ?>
+                                <div class="top-referrer-card">
+                                    <div class="d-flex align-items-center justify-content-between">
+                                        <div class="d-flex align-items-center">
+                                            <div class="position-relative me-3">
+                                                <div class="referral-avatar">
+                                                    <?php echo strtoupper(substr($referrer['username'], 0, 2)); ?>
+                                                </div>
+                                                <?php if ($index < 3): ?>
+                                                    <div class="position-absolute top-0 start-100 translate-middle badge bg-<?php echo ['warning', 'secondary', 'danger'][$index]; ?> rounded-circle">
+                                                        <?php echo $index + 1; ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+                                            <div>
+                                                <div class="user-name"><?php echo htmlspecialchars($referrer['username']); ?></div>
+                                                <div class="user-role mb-1"><?php echo htmlspecialchars($referrer['role']); ?></div>
+                                                <div class="d-flex gap-3 small text-muted">
+                                                    <span><i class="fas fa-check-circle text-success"></i> <?php echo number_format($referrer['successful_referrals']); ?> successful</span>
+                                                    <span><i class="fas fa-users text-info"></i> <?php echo number_format($referrer['total_referrals']); ?> total</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="text-end">
+                                            <div class="fw-bold text-primary mb-1">
+                                                <?php echo number_format($referrer['total_bonus_earned'], 2); ?> ETB
+                                            </div>
+                                            <div class="small text-muted">
+                                                Balance: <?php echo number_format($referrer['wallet_balance'], 2); ?>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="mt-3 d-flex gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-primary flex-fill" 
+                                                onclick="upgradeRole(<?php echo $referrer['id']; ?>, '<?php echo htmlspecialchars($referrer['username']); ?>', '<?php echo htmlspecialchars($referrer['role']); ?>')">
+                                            <i class="fas fa-user-tag me-1"></i>Upgrade Role
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                                onclick="viewUserProfile(<?php echo $referrer['id']; ?>)"
+                                                title="View Profile">
+                                            <i class="fas fa-user"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
                     </div>
-                </td>
-            </tr>
-        `;
-        return;
-    }
-    
-    tbody.innerHTML = referrals.map(referral => `
-        <tr>
-            <td><strong>#${referral.id}</strong></td>
-            <td><code class="badge bg-light text-dark">${referral.referral_code}</code></td>
-            <td>
-                <div class="user-info">
-                    <div class="user-name">${referral.referrer_username}</div>
-                    <small class="text-muted">${referral.referrer_email}</small>
                 </div>
-            </td>
-            <td>
-                <div class="user-info">
-                    <div class="user-name">${referral.referred_username}</div>
-                    <small class="text-muted">${referral.referred_email}</small>
+            </div>
+        </div>
+    </main>
+
+    <!-- Create Referral Modal -->
+    <div class="modal fade" id="createReferralModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create Referral Code</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-            </td>
-            <td><strong>${parseFloat(referral.reward_amount).toFixed(2)} ETB</strong></td>
-            <td>
-                <span class="badge bg-${getStatusColor(referral.status)}">
-                    ${referral.status.charAt(0).toUpperCase() + referral.status.slice(1)}
-                </span>
-            </td>
-            <td><small>${formatDate(referral.created_at)}</small></td>
-            <td>
-                <div class="action-buttons">
-                    <button class="btn-action" style="background: #3b82f6; color: white;" onclick="viewReferral(${referral.id})" title="View Details">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                    <button class="btn-action btn-edit" onclick="editReferral(${referral.id})" title="Edit">
-                        <i class="fas fa-edit"></i>
-                    </button>
-                    ${referral.status === 'confirmed' ? `
-                        <button class="btn-action btn-success" onclick="payReward(${referral.id})" title="Pay Reward">
-                            <i class="fas fa-dollar-sign"></i>
-                        </button>
-                    ` : ''}
-                </div>
-            </td>
-        </tr>
-    `).join('');
-}
-
-// Get status color
-function getStatusColor(status) {
-    switch(status) {
-        case 'pending': return 'warning';
-        case 'confirmed': return 'info';
-        case 'rewarded': return 'success';
-        case 'rejected': return 'danger';
-        default: return 'secondary';
-    }
-}
-
-// Format date
-function formatDate(dateString) {
-    return new Date(dateString).toLocaleString();
-}
-
-// Render pagination
-function renderPagination(data) {
-    const wrapper = document.getElementById('paginationWrapper');
-    const { page, total_pages, total } = data;
-    
-    if (total_pages <= 1) {
-        wrapper.innerHTML = '';
-        return;
-    }
-    
-    let pagination = '<div class="pagination-modern">';
-    pagination += `<div class="pagination-info">Showing ${((page-1) * currentLimit) + 1} to ${Math.min(page * currentLimit, total)} of ${total} entries</div>`;
-    
-    pagination += '<div class="pagination">';
-    
-    // Previous
-    if (page > 1) {
-        pagination += `<a href="#" class="page-link" onclick="loadReferrals(${page - 1})">
-            <i class="fas fa-chevron-left"></i> Previous
-        </a>`;
-    }
-    
-    // Page numbers
-    const startPage = Math.max(1, page - 2);
-    const endPage = Math.min(total_pages, page + 2);
-    
-    for (let i = startPage; i <= endPage; i++) {
-        const active = i === page ? 'active' : '';
-        pagination += `<a href="#" class="page-link ${active}" onclick="loadReferrals(${i})">${i}</a>`;
-    }
-    
-    // Next
-    if (page < total_pages) {
-        pagination += `<a href="#" class="page-link" onclick="loadReferrals(${page + 1})">
-            Next <i class="fas fa-chevron-right"></i>
-        </a>`;
-    }
-    
-    pagination += '</div></div>';
-    wrapper.innerHTML = pagination;
-}
-
-// Handle search
-function handleSearch(event) {
-    if (event.key === 'Enter') {
-        currentSearch = document.getElementById('searchInput').value;
-        loadReferrals(1);
-    }
-}
-
-// Edit referral
-function editReferral(id) {
-    // Load referral details and show modal
-    fetch('?action=get_referrals', {
-        method: 'POST',
-        body: new FormData().append('action', 'get_referrals')
-    })
-    .then(response => response.json())
-    .then(data => {
-        const referral = data.referrals.find(r => r.id === id);
-        if (referral) {
-            const content = `
-                <form id="referralEditForm">
-                    <input type="hidden" name="referral_id" value="${referral.id}">
-                    <div class="mb-3">
-                        <label class="form-label">Status</label>
-                        <select name="status" class="form-select-modern">
-                            <option value="pending" ${referral.status === 'pending' ? 'selected' : ''}>Pending</option>
-                            <option value="confirmed" ${referral.status === 'confirmed' ? 'selected' : ''}>Confirmed</option>
-                            <option value="rewarded" ${referral.status === 'rewarded' ? 'selected' : ''}>Rewarded</option>
-                            <option value="rejected" ${referral.status === 'rejected' ? 'selected' : ''}>Rejected</option>
-                        </select>
+                <form method="POST">
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="create_referral_code">
+                        <div class="mb-3">
+                            <label for="user_id" class="form-label">User ID</label>
+                            <input type="number" class="form-control" id="user_id" name="user_id" required>
+                            <div class="form-text">Enter the user ID to generate a referral code for</div>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">Reward Amount</label>
-                        <input type="number" name="reward_amount" class="form-select-modern" value="${referral.reward_amount}" step="0.01">
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Generate Code</button>
                     </div>
                 </form>
-            `;
-            document.getElementById('editReferralContent').innerHTML = content;
-            document.getElementById('editReferralModal').classList.add('show');
-        }
-    });
-}
+            </div>
+        </div>
+    </div>
 
-// Close modal
-function closeEditModal() {
-    document.getElementById('editReferralModal').classList.remove('show');
-}
+    <!-- Update Status Modal -->
+    <div class="modal fade" id="updateStatusModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Update Referral Status</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST">
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="update_referral_status">
+                        <input type="hidden" id="update_referral_id" name="referral_id">
+                        <div class="mb-3">
+                            <label for="new_status" class="form-label">New Status</label>
+                            <select class="form-select" id="new_status" name="new_status" required>
+                                <option value="pending">Pending</option>
+                                <option value="confirmed">Confirmed</option>
+                                <option value="rewarded">Rewarded</option>
+                                <option value="rejected">Rejected</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="notes" class="form-label">Notes</label>
+                            <textarea class="form-control" id="notes" name="notes" rows="3"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Update Status</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
-// Save referral
-function saveReferral() {
-    const form = document.getElementById('referralEditForm');
-    const formData = new FormData(form);
-    formData.append('action', 'update_referral_status');
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            Swal.fire('Success', data.message, 'success');
-            closeEditModal();
-            loadReferrals(currentPage);
-            loadStats();
-        } else {
-            Swal.fire('Error', data.message, 'error');
-        }
-    });
-}
+    <!-- Process Bonus Modal -->
+    <div class="modal fade" id="processBonusModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Process Referral Bonus</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST">
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="process_referral_bonus">
+                        <input type="hidden" id="bonus_referral_id" name="referral_id">
+                        <div class="mb-3">
+                            <label for="referrer_bonus" class="form-label">Referrer Bonus (ETB)</label>
+                            <input type="number" step="0.01" class="form-control" id="referrer_bonus" name="referrer_bonus" value="1.50" required>
+                            <div class="form-text">Bonus amount for the referrer</div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="referred_bonus" class="form-label">Referred User Bonus (ETB)</label>
+                            <input type="number" step="0.01" class="form-control" id="referred_bonus" name="referred_bonus" value="20.00" required>
+                            <div class="form-text">Welcome bonus for the referred user</div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-success">Process Bonus</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
-// Pay reward
-function payReward(id) {
-    Swal.fire({
-        title: 'Pay Referral Reward',
-        text: 'Are you sure you want to pay the reward for this referral?',
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#10b981',
-        cancelButtonColor: '#6b7280',
-        confirmButtonText: 'Pay Reward',
-        customClass: {
-            confirmButton: 'btn btn-success',
-            cancelButton: 'btn btn-secondary'
-        }
-    }).then((result) => {
-        if (result.isConfirmed) {
-            const formData = new FormData();
-            formData.append('action', 'pay_referral_reward');
-            formData.append('referral_id', id);
-            
-            fetch('', {
+    <!-- Upgrade Role Modal -->
+    <div class="modal fade" id="upgradeRoleModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Upgrade User Role</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST">
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="upgrade_user_role">
+                        <input type="hidden" id="upgrade_user_id" name="user_id">
+                        <div class="mb-3">
+                            <label class="form-label">User</label>
+                            <div class="form-control-plaintext">
+                                <strong id="upgrade_user_name"></strong> (<span id="upgrade_current_role"></span>)
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="new_role" class="form-label">New Role</label>
+                            <select class="form-select" id="upgrade_new_role" name="new_role" required>
+                                <option value="player">Player</option>
+                                <option value="moderator">Moderator</option>
+                                <option value="admin">Admin</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="reason" class="form-label">Reason</label>
+                            <textarea class="form-control" id="reason" name="reason" rows="3" required></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Upgrade Role</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal fade" id="settingsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Referral Settings</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST">
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="update_settings">
+                        
+                        <?php if (isset($settings['bonus'])): ?>
+                            <div class="form-section">
+                                <h6 class="mb-3">Bonus Configuration</h6>
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Referrer Bonus Percentage (%)</label>
+                                        <input type="number" step="0.01" class="form-control" name="settings[referrer_bonus_percentage]" 
+                                               value="<?php echo htmlspecialchars($settings['bonus']['referrer_bonus_percentage']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['bonus']['referrer_bonus_percentage']['description']); ?></div>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Referred User Bonus (ETB)</label>
+                                        <input type="number" step="0.01" class="form-control" name="settings[referred_user_bonus]" 
+                                               value="<?php echo htmlspecialchars($settings['bonus']['referred_user_bonus']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['bonus']['referred_user_bonus']['description']); ?></div>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Moderator Bonus Multiplier</label>
+                                        <input type="number" step="0.01" class="form-control" name="settings[moderator_bonus_multiplier]" 
+                                               value="<?php echo htmlspecialchars($settings['bonus']['moderator_bonus_multiplier']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['bonus']['moderator_bonus_multiplier']['description']); ?></div>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Maximum Bonus Per User (ETB)</label>
+                                        <input type="number" step="0.01" class="form-control" name="settings[max_referral_bonus_per_user]" 
+                                               value="<?php echo htmlspecialchars($settings['bonus']['max_referral_bonus_per_user']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['bonus']['max_referral_bonus_per_user']['description']); ?></div>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                        
+                        <?php if (isset($settings['role_upgrade'])): ?>
+                            <div class="form-section">
+                                <h6 class="mb-3">Role Upgrade Configuration</h6>
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Player to Moderator Threshold</label>
+                                        <input type="number" class="form-control" name="settings[player_to_moderator_threshold]" 
+                                               value="<?php echo htmlspecialchars($settings['role_upgrade']['player_to_moderator_threshold']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['role_upgrade']['player_to_moderator_threshold']['description']); ?></div>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Moderator Bonus Threshold</label>
+                                        <input type="number" class="form-control" name="settings[moderator_bonus_threshold]" 
+                                               value="<?php echo htmlspecialchars($settings['role_upgrade']['moderator_bonus_threshold']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['role_upgrade']['moderator_bonus_threshold']['description']); ?></div>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                        
+                        <?php if (isset($settings['general'])): ?>
+                            <div class="form-section">
+                                <h6 class="mb-3">General Configuration</h6>
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Referral Code Length</label>
+                                        <input type="number" class="form-control" name="settings[referral_code_length]" 
+                                               value="<?php echo htmlspecialchars($settings['general']['referral_code_length']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['general']['referral_code_length']['description']); ?></div>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Auto Role Upgrade</label>
+                                        <select class="form-select" name="settings[auto_role_upgrade]">
+                                            <option value="1" <?php echo $settings['general']['auto_role_upgrade']['value'] == '1' ? 'selected' : ''; ?>>Enabled</option>
+                                            <option value="0" <?php echo $settings['general']['auto_role_upgrade']['value'] == '0' ? 'selected' : ''; ?>>Disabled</option>
+                                        </select>
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['general']['auto_role_upgrade']['description']); ?></div>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                        
+                        <?php if (isset($settings['bonus'])): ?>
+                            <div class="form-section">
+                                <h6 class="mb-3">Deposit Requirements</h6>
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Require Deposit for Bonus</label>
+                                        <select class="form-select" name="settings[require_deposit_for_bonus]">
+                                            <option value="1" <?php echo $settings['bonus']['require_deposit_for_bonus']['value'] == '1' ? 'selected' : ''; ?>>Required</option>
+                                            <option value="0" <?php echo $settings['bonus']['require_deposit_for_bonus']['value'] == '0' ? 'selected' : ''; ?>>Not Required</option>
+                                        </select>
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['bonus']['require_deposit_for_bonus']['description']); ?></div>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Minimum Deposit for Bonus (ETB)</label>
+                                        <input type="number" step="0.01" class="form-control" name="settings[minimum_deposit_for_bonus]" 
+                                               value="<?php echo htmlspecialchars($settings['bonus']['minimum_deposit_for_bonus']['value']); ?>">
+                                        <div class="form-text"><?php echo htmlspecialchars($settings['bonus']['minimum_deposit_for_bonus']['description']); ?></div>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Settings</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // View referral details
+        function viewReferral(id) {
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
                 method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    Swal.fire('Success', data.message, 'success');
-                    loadReferrals(currentPage);
-                    loadStats();
-                } else {
-                    Swal.fire('Error', data.message, 'error');
-                }
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'view_referral_details',
+                    referral_id: id,
+                    description: 'Admin viewed referral details'
+                })
+            });
+            
+            // You can implement a modal to show detailed referral information
+            console.log('View referral details:', id);
+        }
+
+        // Update referral status
+        function updateStatus(id) {
+            document.getElementById('update_referral_id').value = id;
+            const modal = new bootstrap.Modal(document.getElementById('updateStatusModal'));
+            modal.show();
+            
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'open_update_status_modal',
+                    referral_id: id,
+                    description: 'Admin opened update status modal'
+                })
             });
         }
-    });
-}
 
-// Export referrals
-function exportReferrals() {
-    const formData = new FormData();
-    formData.append('action', 'export_referrals');
-    formData.append('status', currentStatus);
-    formData.append('search', currentSearch);
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            // Create download link
-            const blob = new Blob([data.csv_data], { type: 'text/csv' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'referrals_' + new Date().toISOString().split('T')[0] + '.csv';
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
+        // Process bonus
+        function processBonus(id) {
+            document.getElementById('bonus_referral_id').value = id;
+            const modal = new bootstrap.Modal(document.getElementById('processBonusModal'));
+            modal.show();
             
-            Swal.fire('Success', 'Referrals exported successfully', 'success');
-        } else {
-            Swal.fire('Error', data.message, 'error');
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'open_process_bonus_modal',
+                    referral_id: id,
+                    description: 'Admin opened process bonus modal'
+                })
+            });
         }
-    });
-}
 
-// Refresh referrals
-function refreshReferrals() {
-    loadStats();
-    loadReferrals(currentPage);
-}
-
-// Show create modal
-function showCreateModal() {
-    document.getElementById('createReferralModal').classList.add('show');
-}
-
-// Close create modal
-function closeCreateModal() {
-    document.getElementById('createReferralModal').classList.remove('show');
-    document.getElementById('createReferralForm').reset();
-}
-
-// Create referral
-function createReferral() {
-    const form = document.getElementById('createReferralForm');
-    const formData = new FormData(form);
-    formData.append('action', 'create_referral');
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            Swal.fire('Success', data.message, 'success');
-            closeCreateModal();
-            loadReferrals(currentPage);
-            loadStats();
-        } else {
-            Swal.fire('Error', data.message, 'error');
+        // Upgrade user role
+        function upgradeRole(userId, username, currentRole) {
+            document.getElementById('upgrade_user_id').value = userId;
+            document.getElementById('upgrade_user_name').textContent = username;
+            document.getElementById('upgrade_current_role').textContent = currentRole;
+            document.getElementById('upgrade_new_role').value = currentRole === 'player' ? 'moderator' : 'admin';
+            const modal = new bootstrap.Modal(document.getElementById('upgradeRoleModal'));
+            modal.show();
+            
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'open_upgrade_role_modal',
+                    target_user_id: userId,
+                    description: 'Admin opened role upgrade modal for ' + username
+                })
+            });
         }
-    })
-    .catch(error => {
-        console.error('Error creating referral:', error);
-        Swal.fire('Error', 'Failed to create referral', 'error');
-    });
-}
 
-// View referral details
-function viewReferral(id) {
-    const formData = new FormData();
-    formData.append('action', 'get_referral_details');
-    formData.append('referral_id', id);
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const r = data.referral;
-            const content = `
-                <div style="padding: 1rem;">
-                    <div style="margin-bottom: 1.5rem;">
-                        <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Referral ID</h6>
-                        <p style="font-size: 1.1rem; font-weight: 600; color: #1f2937;">#${r.id}</p>
-                    </div>
+        // View user profile
+        function viewUserProfile(userId) {
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'view_user_profile_from_referrals',
+                    target_user_id: userId,
+                    description: 'Admin viewed user profile from referrals page'
+                })
+            });
+            
+            // Redirect to user profile
+            window.location.href = `users.php?view=${userId}`;
+        }
+
+        // Export referrals
+        function exportReferrals() {
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'export_referrals',
+                    description: 'Admin exported referrals data'
+                })
+            });
+            
+            // Get current filters and add export parameter
+            const params = new URLSearchParams(window.location.search);
+            params.set('export', 'csv');
+            params.set('export_type', 'referrals');
+            window.location.href = `referrals.php?${params.toString()}`;
+        }
+
+        // Refresh referrals
+        function refreshReferrals() {
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'refresh_referrals',
+                    description: 'Admin refreshed referrals data'
+                })
+            });
+            
+            // Reload page
+            location.reload();
+        }
+
+        // Handle form submissions with tracking
+        document.addEventListener('DOMContentLoaded', function() {
+            // Track page load
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'load_referral_management_page',
+                    description: 'Admin loaded referral management page'
+                })
+            });
+            
+            // Add click tracking to all buttons
+            document.addEventListener('click', function(e) {
+                if (e.target.closest('button')) {
+                    const btn = e.target.closest('button');
+                    const buttonText = btn.textContent.trim();
+                    const buttonClass = btn.className;
                     
-                    <div style="margin-bottom: 1.5rem;">
-                        <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Referral Code</h6>
-                        <code style="background: #f3f4f6; padding: 0.5rem 1rem; border-radius: 8px; font-size: 1rem;">${r.referral_code}</code>
-                    </div>
+                    // Track button clicks
+                    fetch('ajax/track_admin_action.php', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            action: 'button_click',
+                            description: `Admin clicked button: ${buttonText} (${buttonClass})`
+                        })
+                    });
+                }
+            });
+            
+            // Add form submission tracking
+            document.querySelectorAll('form').forEach(form => {
+                form.addEventListener('submit', function(e) {
+                    const formAction = form.action || 'current page';
+                    const submitButton = form.querySelector('button[type="submit"]');
+                    const buttonText = submitButton ? submitButton.textContent.trim() : 'Submit';
                     
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
-                        <div>
-                            <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Referrer</h6>
-                            <p style="font-weight: 600; color: #1f2937; margin-bottom: 0.25rem;">${r.referrer_username}</p>
-                            <p style="font-size: 0.85rem; color: #6b7280; margin-bottom: 0.25rem;">${r.referrer_email}</p>
-                            <span class="badge bg-secondary" style="font-size: 0.75rem;">${r.referrer_role}</span>
-                        </div>
-                        <div>
-                            <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Referred User</h6>
-                            <p style="font-weight: 600; color: #1f2937; margin-bottom: 0.25rem;">${r.referred_username}</p>
-                            <p style="font-size: 0.85rem; color: #6b7280; margin-bottom: 0.25rem;">${r.referred_email}</p>
-                            <span class="badge bg-secondary" style="font-size: 0.75rem;">${r.referred_role}</span>
-                        </div>
-                    </div>
-                    
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
-                        <div>
-                            <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Reward Amount</h6>
-                            <p style="font-size: 1.25rem; font-weight: 700; color: #10b981;">${parseFloat(r.reward_amount).toFixed(2)} ${r.reward_currency}</p>
-                        </div>
-                        <div>
-                            <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Status</h6>
-                            <span class="badge bg-${getStatusColor(r.status)}" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
-                                ${r.status.charAt(0).toUpperCase() + r.status.slice(1)}
-                            </span>
-                        </div>
-                    </div>
-                    
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
-                        <div>
-                            <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Created At</h6>
-                            <p style="color: #1f2937;">${formatDate(r.created_at)}</p>
-                        </div>
-                        <div>
-                            <h6 style="color: #6b7280; font-size: 0.9rem; margin-bottom: 0.5rem;">Confirmed At</h6>
-                            <p style="color: #1f2937;">${r.confirmed_at ? formatDate(r.confirmed_at) : 'Not confirmed yet'}</p>
-                        </div>
-                    </div>
-                </div>
-            `;
-            document.getElementById('viewReferralContent').innerHTML = content;
-            document.getElementById('viewReferralModal').classList.add('show');
-        } else {
-            Swal.fire('Error', data.message, 'error');
-        }
-    })
-    .catch(error => {
-        console.error('Error loading referral details:', error);
-        Swal.fire('Error', 'Failed to load referral details', 'error');
-    });
-}
-
-// Close view modal
-function closeViewModal() {
-    document.getElementById('viewReferralModal').classList.remove('show');
-}
-
-// Initialize on page load
-document.addEventListener('DOMContentLoaded', function() {
-    loadStats();
-    loadReferrals();
-    
-    // Close modals when clicking backdrop
-    document.addEventListener('click', function(e) {
-        if (e.target.classList.contains('modal-backdrop')) {
-            closeEditModal();
-            closeCreateModal();
-            closeViewModal();
-        }
-    });
-    
-    // Keyboard shortcuts
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape') {
-            closeEditModal();
-            closeCreateModal();
-            closeViewModal();
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
-            e.preventDefault();
-            refreshReferrals();
-        }
-    });
-});
-</script>
-
-<?php include 'includes/footer.php'; ?>
+                    // Track form submissions
+                    fetch('ajax/track_admin_action.php', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            action: 'form_submission',
+                            description: `Admin submitted form: ${buttonText} from ${formAction}`
+                        })
+                    });
+                });
+            });
+        });
+    </script>
+</body>
+</html>

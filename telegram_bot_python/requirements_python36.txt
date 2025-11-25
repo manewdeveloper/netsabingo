@@ -1,0 +1,4 @@
+# Requirements for Python 3.6 (compatible versions)
+python-telegram-bot==13.15
+mysql-connector-python>=8.0.0
+

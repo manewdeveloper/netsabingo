@@ -364,13 +364,14 @@ function processWinClaim(int $gameId, int $userId, float $prizeAmount): array {
         
         $currentBalance = (float)$wallet['balance'];
         
-        // Add prize to balance
-        $newBalance = $currentBalance + $prizeAmount;
-        $updateSuccess = updateUserWallet($userId, $newBalance);
+        // Add prize to balance using updateUserWallet with credit type
+        $updateSuccess = updateUserWallet($userId, $prizeAmount, 'credit');
         
         if (!$updateSuccess) {
             throw new Exception('Failed to update wallet balance');
         }
+        
+        $newBalance = $currentBalance + $prizeAmount;
         
         // Create transaction record for win
         try {
@@ -621,13 +622,14 @@ function handleGameStatusAjax() {
     // Debug: Log the incoming request
     error_log("DEBUG: AJAX request received: " . json_encode($_POST));
     
-    if (!isset($_POST['ajax_action']) || !isset($_POST['game_id'])) {
-        error_log("DEBUG: Invalid request - missing parameters");
+    if (!isset($_POST['ajax_action'])) {
+        error_log("DEBUG: Invalid request - missing ajax_action");
         echo json_encode(['success' => false, 'message' => 'Invalid request']);
         exit;
     }
     
-    $gameId = (int)$_POST['game_id'];
+    // game_id is optional for get_all_games action
+    $gameId = isset($_POST['game_id']) ? (int)$_POST['game_id'] : 0;
     $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
     
     error_log("DEBUG: Processing ajax_action={$_POST['ajax_action']}, game_id=$gameId, user_id=$userId");
@@ -641,6 +643,10 @@ function handleGameStatusAjax() {
                 exit;
                 
             case 'get_status':
+                if ($gameId <= 0) {
+                    echo json_encode(['success' => false, 'message' => 'Game ID required']);
+                    exit;
+                }
                 $result = updateGameStatusManager($gameId);
                 $result['time_remaining'] = getGameTimeRemaining($gameId);
                 echo json_encode($result);
@@ -671,6 +677,112 @@ function handleGameStatusAjax() {
             case 'save_game_history':
                 $result = saveGameHistoryData($gameId, $userId);
                 echo json_encode($result);
+                exit;
+
+            case 'apply_refresh_penalty':
+                // Apply penalty for refreshing during active game
+                $stakeAmount = isset($_POST['stake_amount']) ? (float)$_POST['stake_amount'] : 0;
+                $penaltyAmount = $stakeAmount * 0.1; // 10% of stake as penalty
+
+                try {
+                    $pdo = getPDOConnection();
+
+                    // Get current balance
+                    $wallet = getUserWallet($userId);
+                    if (!$wallet || (float)$wallet['balance'] < $penaltyAmount) {
+                        echo json_encode(['success' => false, 'message' => 'Insufficient balance for penalty']);
+                        exit;
+                    }
+
+                    // Deduct penalty
+                    $newBalance = (float)$wallet['balance'] - $penaltyAmount;
+                    $updateSuccess = updateUserWallet($userId, $newBalance);
+
+                    if (!$updateSuccess) {
+                        echo json_encode(['success' => false, 'message' => 'Failed to apply penalty']);
+                        exit;
+                    }
+
+                    // Create penalty transaction
+                    $sql = "INSERT INTO transactions (user_id, amount, transaction_type, description, created_at)
+                            VALUES (?, ?, 'penalty', 'Refresh penalty during game - $penaltyAmount ETB', NOW())";
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute([$userId, -$penaltyAmount]);
+
+                    error_log("Refresh penalty applied: User $userId, Penalty $penaltyAmount ETB, New balance $newBalance");
+
+                    echo json_encode([
+                        'success' => true,
+                        'message' => 'Penalty applied successfully',
+                        'penalty_amount' => $penaltyAmount,
+                        'new_balance' => $newBalance
+                    ]);
+                } catch (Exception $e) {
+                    error_log("Apply refresh penalty error: " . $e->getMessage());
+                    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+                }
+                exit;
+
+            case 'stop_game':
+                // Stop the game - update status to completed
+                try {
+                    $pdo = getPDOConnection();
+                    $sql = "UPDATE games SET status = 'completed', completed_at = NOW() WHERE id = ?";
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute([$gameId]);
+                    echo json_encode(['success' => true, 'message' => 'Game stopped successfully']);
+                } catch (Exception $e) {
+                    error_log("Stop game error: " . $e->getMessage());
+                    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+                }
+                exit;
+                
+            case 'get_all_games':
+                // Get all active games with current player counts and status
+                try {
+                    $pdo = getPDOConnection();
+                    $games = getActiveGames();
+                    $gameData = [];
+                    
+                    foreach ($games as $game) {
+                        // Get current player count from both select_cards and confirmed_cards
+                        // Count distinct users who have joined (either selected or confirmed)
+                        $playerCountSql = "SELECT COUNT(DISTINCT user_id) as player_count 
+                                         FROM (
+                                             SELECT user_id FROM select_cards 
+                                             WHERE game_id = ? AND status IN ('selected', 'confirmed', 'pending')
+                                             UNION
+                                             SELECT user_id FROM confirmed_cards 
+                                             WHERE game_id = ? AND status = 'confirmed'
+                                         ) as all_players";
+                        $playerStmt = $pdo->prepare($playerCountSql);
+                        $playerStmt->execute([$game['id'], $game['id']]);
+                        $playerData = $playerStmt->fetch();
+                        $playerCount = (int)($playerData['player_count'] ?? 0);
+                        
+                        // Get timer status
+                        $timer = getSynchronizedTimer($game['id']);
+                        
+                        // Calculate possible win (80% of total pot)
+                        $stakeAmount = $game['ticket_price'] ?? 0;
+                        $totalPot = max(1, $playerCount) * $stakeAmount; // Minimum 1 player
+                        $possibleWin = $totalPot * 0.8;
+                        
+                        $gameData[] = [
+                            'id' => $game['id'],
+                            'stake_amount' => $stakeAmount,
+                            'player_count' => $playerCount,
+                            'possible_win' => $possibleWin,
+                            'status' => $timer['status'] ?? 'none',
+                            'time_remaining' => $timer['time_remaining'] ?? 0
+                        ];
+                    }
+                    
+                    echo json_encode(['success' => true, 'games' => $gameData]);
+                } catch (Exception $e) {
+                    error_log("Get all games error: " . $e->getMessage());
+                    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+                }
                 exit;
                 
             default:

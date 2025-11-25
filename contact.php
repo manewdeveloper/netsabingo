@@ -7,6 +7,7 @@
 
 // Include database configuration
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 
 // Get current user if logged in
@@ -109,8 +110,81 @@ $faqs = getFAQQuestions();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Contact Us - NetSa Bingo</title>
-    <meta name="description" content="Get in touch with NetSa Bingo support team. Find answers to frequently asked questions or send us a message.">
+    <title>Contact NetSa Bingo - Ethiopian Online Bingo Support</title>
+
+    <!-- SEO Meta Tags - English -->
+    <meta name="description" content="Contact NetSa Bingo support team for Ethiopian online bingo games. Get help with accounts, payments, technical issues, or send us your suggestions. 24/7 support available.">
+    <meta name="keywords" content="NetSa Bingo contact, Ethiopian bingo support, online bingo help, bingo customer service, Ethiopian gaming support, bingo FAQ, contact bingo Ethiopia">
+    <meta name="author" content="NetSa Bingo">
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English, Amharic">
+
+    <!-- Open Graph Tags - English -->
+    <meta property="og:title" content="Contact NetSa Bingo - Ethiopian Online Bingo Support">
+    <meta property="og:description" content="Get in touch with NetSa Bingo support team for Ethiopian online bingo games. 24/7 support available.">
+    <meta property="og:image" content="https://netsabingo.com/assets/images/logo.png">
+    <meta property="og:url" content="https://netsabingo.com/contact">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="NetSa Bingo">
+
+    <!-- Twitter Card Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Contact NetSa Bingo - Ethiopian Online Bingo Support">
+    <meta name="twitter:description" content="Get in touch with NetSa Bingo support team for Ethiopian online bingo games. 24/7 support available.">
+    <meta name="twitter:image" content="https://netsabingo.com/assets/images/logo.png">
+
+    <!-- Additional SEO Tags -->
+    <link rel="canonical" href="https://netsabingo.com/contact">
+    <meta name="theme-color" content="#007bff">
+
+    <!-- SEO Meta Tags - Amharic -->
+    <meta name="description" lang="am" content="ኔትሳ ቢንጎ የኢትዮጵያ ኦንላይን ቢንጎ ጌሞች ድጋፍ ቡድን ያግኙ። ከመለያዎች፣ ከክፍያዎች፣ ከቴክኒካል ችግሮች ወይም አስተያየቶችን ያስተላልፉ። 24/7 ድጋፍ ይገኛል።">
+    <meta name="keywords" lang="am" content="ኔትሳ ቢንጎ እውቂያ, የኢትዮጵያ ቢንጎ ድጋፍ, ኦንላይን ቢንጎ እርዳታ, ቢንጎ የደንበኞች አገልግሎት, የኢትዮጵያ ጌሚንግ ድጋፍ, ቢንጎ FAQ, ቢንጎ ኢትዮጵያ እውቂያ">
+
+    <!-- Open Graph Tags - Amharic -->
+    <meta property="og:title" lang="am" content="ኔትሳ ቢንጎ እውቂያ - የኢትዮጵያ ኦንላይን ቢንጎ ድጋፍ">
+    <meta property="og:description" lang="am" content="ኔትሳ ቢንጎ የኢትዮጵያ ኦንላይን ቢንጎ ጌሞች ድጋፍ ቡድን ያግኙ። 24/7 ድጋፍ ይገኛል።">
+    <meta property="og:locale" content="am_ET">
+    <meta property="og:locale:alternate" content="en_US">
+
+    <!-- Alternate Language Links -->
+    <link rel="alternate" hreflang="en" href="https://netsabingo.com/contact">
+    <link rel="alternate" hreflang="am" href="https://netsabingo.com/contact?lang=am">
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "ContactPage",
+      "name": "NetSa Bingo Contact",
+      "description": "Contact NetSa Bingo support team for Ethiopian online bingo games",
+      "url": "https://netsabingo.com/contact.php",
+      "mainEntity": {
+        "@type": "Organization",
+        "name": "NetSa Bingo",
+        "contactPoint": [
+          {
+            "@type": "ContactPoint",
+            "telephone": "+251911234567",
+            "contactType": "customer service",
+            "availableLanguage": ["English", "Amharic"],
+            "hoursAvailable": {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+              "opens": "09:00",
+              "closes": "20:00"
+            }
+          },
+          {
+            "@type": "ContactPoint",
+            "email": "support@netsabingo.com",
+            "contactType": "customer service",
+            "availableLanguage": ["English", "Amharic"]
+          }
+        ]
+      }
+    }
+    </script>
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -119,12 +193,337 @@ $faqs = getFAQQuestions();
     
     <!-- CSS -->
     <link rel="stylesheet" href="assets/css/style.css">
+    <style>
+        /* Contact specific styles */
+        .contact-info {
+            padding: var(--spacing-xl) 0;
+            background: var(--gradient-primary);
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: var(--spacing-lg);
+        }
+
+        .info-card {
+            background: var(--gradient-card);
+            border-radius: var(--radius-lg);
+            padding: var(--spacing-xl);
+            text-align: center;
+            box-shadow: var(--shadow-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .info-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .info-icon {
+            width: 60px;
+            height: 60px;
+            background: var(--bg-secondary);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto var(--spacing-lg) auto;
+            color: var(--accent-yellow);
+            font-size: 24px;
+        }
+
+        .info-card h3 {
+            color: var(--text-primary);
+            margin: 0 0 var(--spacing-md) 0;
+        }
+
+        .info-card p {
+            color: var(--text-primary);
+            margin: 0 0 var(--spacing-xs) 0;
+            font-weight: 500;
+        }
+
+        .info-card small {
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        /* Contact Content */
+        .contact-content {
+            padding: var(--spacing-xl) 0;
+        }
+
+        .contact-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--spacing-xl);
+        }
+
+        .contact-form-section, .faq-section {
+            background: var(--bg-card);
+            border-radius: var(--radius-lg);
+            padding: var(--spacing-xl);
+            box-shadow: var(--shadow-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .contact-form-section h2, .faq-section h2 {
+            color: var(--text-primary);
+            margin: 0 0 var(--spacing-lg) 0;
+        }
+
+        .contact-form {
+            display: flex;
+            flex-direction: column;
+            gap: var(--spacing-lg);
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--spacing-lg);
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            color: var(--text-primary);
+            margin-bottom: var(--spacing-sm);
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            padding: var(--spacing-md);
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-family: inherit;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: var(--accent-yellow);
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 120px;
+        }
+
+        .form-group small {
+            color: var(--text-muted);
+            font-size: 12px;
+            margin-top: var(--spacing-xs);
+        }
+
+        .form-actions {
+            display: flex;
+            gap: var(--spacing-md);
+        }
+
+        /* FAQ */
+        .faq-list {
+            margin-bottom: var(--spacing-xl);
+        }
+
+        .faq-item {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding: var(--spacing-md) 0;
+        }
+
+        .faq-item:last-child {
+            border-bottom: none;
+        }
+
+        .faq-question {
+            font-family: var(--font-primary);
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: var(--spacing-sm);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--spacing-sm);
+        }
+
+        .faq-question:hover {
+            color: var(--accent-yellow);
+        }
+
+        .faq-toggle {
+            transition: transform 0.3s ease;
+        }
+
+        .faq-question.active .faq-toggle {
+            transform: rotate(180deg);
+        }
+
+        .faq-answer {
+            color: var(--text-secondary);
+            font-size: 16px;
+            line-height: 1.6;
+            display: none;
+        }
+
+        .faq-answer.active {
+            display: block;
+        }
+
+        .empty-faq {
+            text-align: center;
+            padding: var(--spacing-xl);
+            color: var(--text-secondary);
+        }
+
+        .empty-faq i {
+            margin-bottom: var(--spacing-md);
+            opacity: 0.5;
+        }
+
+        .faq-help {
+            background: var(--bg-secondary);
+            border-radius: var(--radius-sm);
+            padding: var(--spacing-lg);
+            text-align: center;
+        }
+
+        .faq-help h3 {
+            color: var(--text-primary);
+            margin: 0 0 var(--spacing-sm) 0;
+        }
+
+        .faq-help p {
+            color: var(--text-secondary);
+            margin: 0 0 var(--spacing-lg) 0;
+        }
+
+        .help-actions {
+            display: flex;
+            gap: var(--spacing-md);
+            justify-content: center;
+        }
+
+        /* Social Media */
+        .social-section {
+            padding: var(--spacing-xl) 0;
+            background: var(--bg-secondary);
+        }
+
+        .social-section h2 {
+            color: var(--text-primary);
+            text-align: center;
+            margin-bottom: var(--spacing-sm);
+        }
+
+        .social-section > div > p {
+            color: var(--text-secondary);
+            text-align: center;
+            margin-bottom: var(--spacing-xl);
+        }
+
+        .social-links {
+            display: flex;
+            justify-content: center;
+            gap: var(--spacing-lg);
+            flex-wrap: wrap;
+        }
+
+        .social-link {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--spacing-sm);
+            padding: var(--spacing-lg);
+            background: var(--bg-card);
+            border-radius: var(--radius-lg);
+            text-decoration: none;
+            color: var(--text-primary);
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .social-link:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .social-link i {
+            font-size: 24px;
+        }
+
+        .social-link.facebook i { color: #1877f2; }
+        .social-link.telegram i { color: #0088cc; }
+        .social-link.twitter i { color: #1da1f2; }
+        .social-link.instagram i { color: #e4405f; }
+        .social-link.youtube i { color: #ff0000; }
+
+        /* Alerts */
+        .alert {
+            display: flex;
+            align-items: center;
+            gap: var(--spacing-sm);
+            padding: var(--spacing-md);
+            border-radius: var(--radius-sm);
+            margin-bottom: var(--spacing-lg);
+        }
+
+        .alert-success {
+            background: rgba(34, 197, 94, 0.1);
+            color: var(--success);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+        }
+
+        .alert-error {
+            background: rgba(231, 76, 60, 0.1);
+            color: var(--accent-red);
+            border: 1px solid rgba(231, 76, 60, 0.3);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .contact-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+
+            .form-actions {
+                flex-direction: column;
+            }
+
+            .help-actions {
+                flex-direction: column;
+            }
+
+            .social-links {
+                grid-template-columns: repeat(2, 1fr);
+                width: 100%;
+            }
+        }
+    </style>
     
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
+
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="assets/images/favicon.ico">
+
+    <!-- Social Sharing Module -->
+    <script src="assets/js/social-sharing.js"></script>
 </head>
 <body>
     <!-- Header Navigation -->
@@ -407,6 +806,57 @@ $faqs = getFAQQuestions();
             </div>
         </section>
         
+        <!-- Social Media Sharing Section -->
+        <section class="social-sharing-section">
+            <div class="container">
+                <h2>Share NetSa Bingo</h2>
+                <p>Join the fun! Share NetSa Bingo with friends and family.</p>
+                <div class="social-share-buttons">
+                    <!-- Facebook -->
+                    <button class="share-btn facebook" data-share-platform="facebook" aria-label="Share on Facebook" tabindex="0">
+                        <i class="fab fa-facebook-f" aria-hidden="true"></i>
+                        <span>Facebook</span>
+                    </button>
+
+                    <!-- Telegram -->
+                    <button class="share-btn telegram" data-share-platform="telegram" aria-label="Share on Telegram" tabindex="0">
+                        <i class="fab fa-telegram" aria-hidden="true"></i>
+                        <span>Telegram</span>
+                    </button>
+
+                    <!-- Instagram -->
+                    <button class="share-btn instagram" data-share-platform="instagram" aria-label="Share on Instagram" tabindex="0">
+                        <i class="fab fa-instagram" aria-hidden="true"></i>
+                        <span>Instagram</span>
+                    </button>
+
+                    <!-- TikTok -->
+                    <button class="share-btn tiktok" data-share-platform="tiktok" aria-label="Share on TikTok" tabindex="0">
+                        <i class="fab fa-tiktok" aria-hidden="true"></i>
+                        <span>TikTok</span>
+                    </button>
+
+                    <!-- Twitter/X -->
+                    <button class="share-btn twitter" data-share-platform="twitter" aria-label="Share on Twitter" tabindex="0">
+                        <i class="fab fa-twitter" aria-hidden="true"></i>
+                        <span>Twitter</span>
+                    </button>
+
+                    <!-- WhatsApp -->
+                    <button class="share-btn whatsapp" data-share-platform="whatsapp" aria-label="Share on WhatsApp" tabindex="0">
+                        <i class="fab fa-whatsapp" aria-hidden="true"></i>
+                        <span>WhatsApp</span>
+                    </button>
+
+                    <!-- Copy Link -->
+                    <button class="share-btn copy-link" data-share-platform="copy-link" aria-label="Copy link" tabindex="0">
+                        <i class="fas fa-link" aria-hidden="true"></i>
+                        <span>Copy Link</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
         <!-- Social Media -->
         <section class="social-section">
             <div class="container">
@@ -975,6 +1425,129 @@ $faqs = getFAQQuestions();
                 document.getElementById('profileMenu').classList.remove('show');
             }
         });
+
     </script>
+
+    <style>
+        /* Social Media Sharing Styles */
+        .social-sharing-section {
+            padding: 60px 20px;
+            background: var(--bg-secondary);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            margin-top: 40px;
+        }
+
+        .social-sharing-section h2 {
+            color: var(--text-primary);
+            text-align: center;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 16px;
+        }
+
+        .social-sharing-section > div > p {
+            color: var(--text-secondary);
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 16px;
+        }
+
+        .social-share-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .share-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            padding: 16px 20px;
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            min-width: 80px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .share-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            border-color: var(--accent-green);
+        }
+
+        .share-btn i {
+            font-size: 20px;
+            margin-bottom: 4px;
+        }
+
+        .share-btn.facebook { color: #1877f2; }
+        .share-btn.facebook:hover { background: rgba(24, 119, 242, 0.1); }
+
+        .share-btn.telegram { color: #0088cc; }
+        .share-btn.telegram:hover { background: rgba(0, 136, 204, 0.1); }
+
+        .share-btn.instagram { color: #e4405f; }
+        .share-btn.instagram:hover { background: rgba(228, 64, 95, 0.1); }
+
+        .share-btn.tiktok { color: #000000; }
+        .share-btn.tiktok:hover { background: rgba(0, 0, 0, 0.1); }
+
+        .share-btn.twitter { color: #1da1f2; }
+        .share-btn.twitter:hover { background: rgba(29, 161, 242, 0.1); }
+
+        .share-btn.whatsapp { color: #25d366; }
+        .share-btn.whatsapp:hover { background: rgba(37, 211, 102, 0.1); }
+
+        .share-btn.copy-link { color: var(--accent-green); }
+        .share-btn.copy-link:hover { background: rgba(34, 197, 94, 0.1); }
+
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .social-share-buttons {
+                gap: 12px;
+                padding: 0 20px;
+            }
+
+            .share-btn {
+                padding: 12px 16px;
+                min-width: 70px;
+                font-size: 12px;
+            }
+
+            .share-btn i {
+                font-size: 18px;
+            }
+
+            .share-btn span {
+                font-size: 11px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .social-share-buttons {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 8px;
+            }
+
+            .share-btn {
+                padding: 10px 12px;
+                min-width: auto;
+                flex: 1;
+            }
+
+            .share-btn span {
+                display: none;
+            }
+        }
+    </style>
 </body>
 </html>

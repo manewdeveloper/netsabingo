@@ -10,6 +10,9 @@ if (!isLoggedIn() || !hasRole('admin')) {
 // Get current user data
 $currentUser = getCurrentUser();
 
+// Set Content Security Policy to allow CDN scripts and styles
+header("Content-Security-Policy: script-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://telegram.org https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;");
+
 // Handle AJAX requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json');
@@ -481,8 +484,15 @@ function exportWalletsToCSV(): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Wallet Management - NetSA Bingo Admin</title>
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://telegram.org https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
     <style>
         :root {
             --primary-color: #6366f1;
@@ -696,6 +706,265 @@ function exportWalletsToCSV(): string {
             }
         }
     </style>
+
+    <script>
+        let viewWalletModal = null;
+        let editWalletModal = null;
+        let currentWallet = null;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            viewWalletModal = new bootstrap.Modal(document.getElementById('viewWalletModal'));
+            editWalletModal = new bootstrap.Modal(document.getElementById('editWalletModal'));
+
+            // Handle edit wallet form submission
+            document.getElementById('editWalletForm').addEventListener('submit', handleEditWalletSubmit);
+
+            // Handle amount input change for balance calculation
+            document.getElementById('adjustmentAmount').addEventListener('input', calculateNewBalance);
+        });
+
+        function viewWallet(walletId) {
+            fetch('', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `action=get_wallet&wallet_id=${walletId}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    currentWallet = data.wallet;
+                    displayWalletDetails(data.wallet);
+                    viewWalletModal.show();
+
+                    // Load transactions
+                    loadWalletTransactions(walletId);
+                } else {
+                    Swal.fire('Error', data.message, 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                Swal.fire('Error', 'Failed to load wallet details', 'error');
+            });
+        }
+
+        function displayWalletDetails(wallet) {
+            const content = `
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Wallet Information</h6>
+                        <p><strong>ID:</strong> ${wallet.id}</p>
+                        <p><strong>User:</strong> ${wallet.username || 'N/A'}</p>
+                        <p><strong>Email:</strong> ${wallet.email || 'N/A'}</p>
+                        <p><strong>Currency:</strong> ${wallet.currency}</p>
+                        <p><strong>Balance:</strong> <span class="${wallet.balance > 0 ? 'text-success' : wallet.balance < 0 ? 'text-danger' : 'text-warning'}">${formatCurrency(wallet.balance, wallet.currency)}</span></p>
+                        <p><strong>Status:</strong> <span class="status-badge ${wallet.is_locked ? 'status-frozen' : 'status-active'}">${wallet.is_locked ? 'Locked' : 'Active'}</span></p>
+                        <p><strong>Created:</strong> ${new Date(wallet.created_at).toLocaleString()}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Recent Transactions</h6>
+                        <div id="transactionsList">
+                            <div class="text-center">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Loading...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('viewWalletContent').innerHTML = content;
+        }
+
+        function loadWalletTransactions(walletId) {
+            fetch('', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `action=get_wallet_transactions&wallet_id=${walletId}&limit=5`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    displayTransactions(data.transactions);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                document.getElementById('transactionsList').innerHTML = '<p class="text-muted">Failed to load transactions</p>';
+            });
+        }
+
+        function displayTransactions(transactions) {
+            if (transactions.length === 0) {
+                document.getElementById('transactionsList').innerHTML = '<p class="text-muted">No transactions found</p>';
+                return;
+            }
+
+            const html = transactions.map(transaction => `
+                <div class="border-bottom pb-2 mb-2">
+                    <div class="d-flex justify-content-between">
+                        <strong>${transaction.type}</strong>
+                        <span class="${transaction.amount > 0 ? 'text-success' : 'text-danger'}">
+                            ${formatCurrency(transaction.amount, transaction.currency)}
+                        </span>
+                    </div>
+                    <small class="text-muted">${new Date(transaction.created_at).toLocaleString()}</small>
+                    ${transaction.reference_code ? `<br><small class="text-muted">Ref: ${transaction.reference_code}</small>` : ''}
+                </div>
+            `).join('');
+
+            document.getElementById('transactionsList').innerHTML = html;
+        }
+
+        function editWallet(walletId) {
+            fetch('', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `action=get_wallet&wallet_id=${walletId}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    currentWallet = data.wallet;
+                    document.getElementById('editWalletId').value = walletId;
+                    document.getElementById('currentBalance').value = formatCurrency(data.wallet.balance, data.wallet.currency);
+                    document.getElementById('adjustmentAmount').value = '';
+                    document.getElementById('adjustmentReason').value = '';
+                    document.getElementById('adjustmentType').value = 'credit';
+                    updateAdjustmentLabel();
+                    calculateNewBalance();
+                    editWalletModal.show();
+                } else {
+                    Swal.fire('Error', data.message, 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                Swal.fire('Error', 'Failed to load wallet details', 'error');
+            });
+        }
+
+        function updateAdjustmentLabel() {
+            const type = document.getElementById('adjustmentType').value;
+            const label = document.getElementById('adjustmentLabel');
+            label.textContent = type === 'credit' ? 'Amount to Credit' : 'Amount to Debit';
+        }
+
+        function calculateNewBalance() {
+            const currentBalance = parseFloat(currentWallet.balance);
+            const amount = parseFloat(document.getElementById('adjustmentAmount').value) || 0;
+            const type = document.getElementById('adjustmentType').value;
+            const newBalance = type === 'credit' ? currentBalance + amount : currentBalance - amount;
+
+            document.getElementById('newBalance').value = formatCurrency(newBalance, currentWallet.currency);
+        }
+
+        function handleEditWalletSubmit(e) {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            const urlEncodedData = new URLSearchParams(formData).toString();
+
+            fetch('', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `action=update_wallet_balance&${urlEncodedData}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    Swal.fire('Success!', data.message, 'success');
+                    editWalletModal.hide();
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    Swal.fire('Error', data.message, 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                Swal.fire('Error', 'Failed to update wallet balance', 'error');
+            });
+        }
+
+        function toggleWalletLock(walletId, isLocked) {
+            const action = isLocked ? 'lock' : 'unlock';
+
+            Swal.fire({
+                title: `Are you sure?`,
+                text: `Do you want to ${action} this wallet?`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#3085d6',
+                cancelButtonColor: '#d33',
+                confirmButtonText: `Yes, ${action} it!`
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch('', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                        },
+                        body: `action=freeze_wallet&wallet_id=${walletId}&is_frozen=${isLocked}`
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.fire('Success!', data.message, 'success');
+                            setTimeout(() => location.reload(), 1500);
+                        } else {
+                            Swal.fire('Error', data.message, 'error');
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        Swal.fire('Error', 'Failed to update wallet status', 'error');
+                    });
+                }
+            });
+        }
+
+        function exportWallets() {
+            Swal.fire({
+                title: 'Export Wallets',
+                text: 'Do you want to export all wallets to CSV?',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#3085d6',
+                cancelButtonColor: '#d33',
+                confirmButtonText: 'Yes, export!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    window.location.href = '?action=export_wallets';
+                }
+            });
+        }
+
+        function formatCurrency(amount, currency = 'ETB') {
+            return new Intl.NumberFormat('en-ET', {
+                style: 'currency',
+                currency: currency
+            }).format(amount);
+        }
+
+        // Handle sidebar state
+        const sidebar = document.getElementById('adminSidebar');
+        const mainContent = document.getElementById('mainContent');
+        const sidebarToggle = document.getElementById('sidebarToggle');
+
+        if (sidebarToggle) {
+            sidebarToggle.addEventListener('click', function() {
+                sidebar.classList.toggle('show');
+            });
+        }
+    </script>
 </head>
 <body>
     <?php include __DIR__ . '/includes/header.php'; ?>
@@ -924,269 +1193,5 @@ function exportWalletsToCSV(): string {
         </div>
     </div>
 
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- SweetAlert2 -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    
-    <script>
-        let viewWalletModal = null;
-        let editWalletModal = null;
-        let currentWallet = null;
-
-        document.addEventListener('DOMContentLoaded', function() {
-            viewWalletModal = new bootstrap.Modal(document.getElementById('viewWalletModal'));
-            editWalletModal = new bootstrap.Modal(document.getElementById('editWalletModal'));
-            
-            // Handle edit wallet form submission
-            document.getElementById('editWalletForm').addEventListener('submit', handleEditWalletSubmit);
-            
-            // Calculate new balance on amount change
-            document.getElementById('adjustmentAmount').addEventListener('input', calculateNewBalance);
-            document.getElementById('adjustmentType').addEventListener('change', calculateNewBalance);
-        });
-
-        function viewWallet(walletId) {
-            fetch('wallets.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `action=get_wallet&wallet_id=${walletId}`
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    currentWallet = data.wallet;
-                    displayWalletDetails(data.wallet);
-                    viewWalletModal.show();
-                    
-                    // Load transactions
-                    loadWalletTransactions(walletId);
-                } else {
-                    Swal.fire('Error', data.message, 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.fire('Error', 'Failed to load wallet details', 'error');
-            });
-        }
-
-        function displayWalletDetails(wallet) {
-            const content = `
-                <div class="row">
-                    <div class="col-md-6">
-                        <h6>Wallet Information</h6>
-                        <p><strong>ID:</strong> ${wallet.id}</p>
-                        <p><strong>User:</strong> ${wallet.username || 'N/A'}</p>
-                        <p><strong>Email:</strong> ${wallet.email || 'N/A'}</p>
-                        <p><strong>Currency:</strong> ${wallet.currency}</p>
-                        <p><strong>Balance:</strong> <span class="${wallet.balance > 0 ? 'text-success' : wallet.balance < 0 ? 'text-danger' : 'text-warning'}">${formatCurrency(wallet.balance, wallet.currency)}</span></p>
-                        <p><strong>Status:</strong> <span class="status-badge ${wallet.is_locked ? 'status-frozen' : 'status-active'}">${wallet.is_locked ? 'Locked' : 'Active'}</span></p>
-                        <p><strong>Created:</strong> ${new Date(wallet.created_at).toLocaleString()}</p>
-                    </div>
-                    <div class="col-md-6">
-                        <h6>Recent Transactions</h6>
-                        <div id="transactionsList">
-                            <div class="text-center">
-                                <div class="spinner-border text-primary" role="status">
-                                    <span class="visually-hidden">Loading...</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            `;
-            document.getElementById('viewWalletContent').innerHTML = content;
-        }
-
-        function loadWalletTransactions(walletId) {
-            fetch('wallets.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `action=get_wallet_transactions&wallet_id=${walletId}&limit=5`
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    displayTransactions(data.transactions);
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                document.getElementById('transactionsList').innerHTML = '<p class="text-muted">Failed to load transactions</p>';
-            });
-        }
-
-        function displayTransactions(transactions) {
-            if (transactions.length === 0) {
-                document.getElementById('transactionsList').innerHTML = '<p class="text-muted">No transactions found</p>';
-                return;
-            }
-
-            const html = transactions.map(transaction => `
-                <div class="border-bottom pb-2 mb-2">
-                    <div class="d-flex justify-content-between">
-                        <strong>${transaction.type}</strong>
-                        <span class="${transaction.amount > 0 ? 'text-success' : 'text-danger'}">
-                            ${formatCurrency(transaction.amount, transaction.currency)}
-                        </span>
-                    </div>
-                    <small class="text-muted">${new Date(transaction.created_at).toLocaleString()}</small>
-                    ${transaction.reference_code ? `<br><small class="text-muted">Ref: ${transaction.reference_code}</small>` : ''}
-                </div>
-            `).join('');
-
-            document.getElementById('transactionsList').innerHTML = html;
-        }
-
-        function editWallet(walletId) {
-            fetch('wallets.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `action=get_wallet&wallet_id=${walletId}`
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    currentWallet = data.wallet;
-                    document.getElementById('editWalletId').value = walletId;
-                    document.getElementById('currentBalance').value = formatCurrency(data.wallet.balance, data.wallet.currency);
-                    document.getElementById('adjustmentAmount').value = '';
-                    document.getElementById('adjustmentReason').value = '';
-                    document.getElementById('adjustmentType').value = 'credit';
-                    updateAdjustmentLabel();
-                    calculateNewBalance();
-                    editWalletModal.show();
-                } else {
-                    Swal.fire('Error', data.message, 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.fire('Error', 'Failed to load wallet details', 'error');
-            });
-        }
-
-        function updateAdjustmentLabel() {
-            const type = document.getElementById('adjustmentType').value;
-            const label = document.getElementById('adjustmentLabel');
-            label.textContent = type === 'credit' ? 'Amount to Credit' : 'Amount to Debit';
-        }
-
-        function calculateNewBalance() {
-            const currentBalance = parseFloat(currentWallet.balance);
-            const amount = parseFloat(document.getElementById('adjustmentAmount').value) || 0;
-            const type = document.getElementById('adjustmentType').value;
-            const newBalance = type === 'credit' ? currentBalance + amount : currentBalance - amount;
-            
-            document.getElementById('newBalance').value = formatCurrency(newBalance, currentWallet.currency);
-        }
-
-        function handleEditWalletSubmit(e) {
-            e.preventDefault();
-            
-            const formData = new FormData(e.target);
-            const urlEncodedData = new URLSearchParams(formData).toString();
-            
-            fetch('wallets.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `action=update_wallet_balance&${urlEncodedData}`
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    Swal.fire('Success!', data.message, 'success');
-                    editWalletModal.hide();
-                    setTimeout(() => location.reload(), 1500);
-                } else {
-                    Swal.fire('Error', data.message, 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.fire('Error', 'Failed to update wallet balance', 'error');
-            });
-        }
-
-        function toggleWalletLock(walletId, isLocked) {
-            const action = isLocked ? 'lock' : 'unlock';
-            
-            Swal.fire({
-                title: `Are you sure?`,
-                text: `Do you want to ${action} this wallet?`,
-                icon: 'question',
-                showCancelButton: true,
-                confirmButtonColor: '#3085d6',
-                cancelButtonColor: '#d33',
-                confirmButtonText: `Yes, ${action} it!`
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    fetch('wallets.php', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
-                        },
-                        body: `action=freeze_wallet&wallet_id=${walletId}&is_frozen=${isLocked}`
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            Swal.fire('Success!', data.message, 'success');
-                            setTimeout(() => location.reload(), 1500);
-                        } else {
-                            Swal.fire('Error', data.message, 'error');
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        Swal.fire('Error', 'Failed to update wallet status', 'error');
-                    });
-                }
-            });
-        }
-
-        function exportWallets() {
-            Swal.fire({
-                title: 'Export Wallets',
-                text: 'Do you want to export all wallets to CSV?',
-                icon: 'question',
-                showCancelButton: true,
-                confirmButtonColor: '#3085d6',
-                cancelButtonColor: '#d33',
-                confirmButtonText: 'Yes, export!'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    window.location.href = 'wallets.php?action=export_wallets';
-                }
-            });
-        }
-
-        function formatCurrency(amount, currency = 'ETB') {
-            return new Intl.NumberFormat('en-ET', {
-                style: 'currency',
-                currency: currency
-            }).format(amount);
-        }
-
-        // Handle sidebar state
-        const sidebar = document.getElementById('adminSidebar');
-        const mainContent = document.getElementById('mainContent');
-        const sidebarToggle = document.getElementById('sidebarToggle');
-        
-        if (sidebarToggle) {
-            sidebarToggle.addEventListener('click', function() {
-                sidebar.classList.toggle('show');
-            });
-        }
-    </script>
 </body>
 </html>

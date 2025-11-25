@@ -1,0 +1,142 @@
+##############################################
+# NetSa Bingo - Master .htaccess
+##############################################
+
+# Enable Rewrite Engine
+RewriteEngine On
+
+# Set correct base folder (IMPORTANT!!)
+# If your folder is: htdocs/website/netsabingo → use /website/netsabingo/
+RewriteBase /website/netsabingo/
+
+
+##############################################
+# Remove trailing slash
+##############################################
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} (.+)/$
+RewriteRule ^ %1 [R=301,L]
+
+##############################################
+# CLEAN URL REWRITES
+##############################################
+
+# Main pages
+RewriteRule ^home/?$ home.php [L]
+RewriteRule ^login/?$ login.php [L]
+RewriteRule ^game/?$ game.php [L]
+RewriteRule ^leaderboard/?$ leaderboard.php [L]
+RewriteRule ^contact/?$ contact.php [L]
+RewriteRule ^wallet/?$ wallet.php [L]
+RewriteRule ^profile/?$ profile.php [L]
+RewriteRule ^referrals/?$ referrals.php [L]
+RewriteRule ^howtoplay/?$ howtoplay.php [L]
+RewriteRule ^history/?$ history.php [L]
+
+# Admin
+RewriteRule ^admin/?$ admin/dashboard.php [L]
+RewriteRule ^admin/login/?$ admin/login.php [L]
+RewriteRule ^admin/users/?$ admin/users.php [L]
+RewriteRule ^admin/games/?$ admin/games.php [L]
+RewriteRule ^admin/settings/?$ admin/settings.php [L]
+
+# Moderator
+RewriteRule ^moderator/?$ moderator/dashboard.php [L]
+
+# Sysadmin
+RewriteRule ^sysadmin/?$ sysadmin/dashboard.php [L]
+
+# Telegram Admin (protected)
+RewriteRule ^telegram-admin/?$ telegram_bot_admin/check_admin.php [L]
+
+##############################################
+# Specific page rewrites only
+# Removed universal rewrite to prevent redirect loops
+##############################################
+
+##############################################
+# API (block direct access)
+##############################################
+RewriteRule ^api/ - [F,L]
+
+##############################################
+# SECURITY HEADERS
+##############################################
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options nosniff
+    Header always set X-Frame-Options DENY
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+##############################################
+# Prevent access to sensitive files
+##############################################
+<FilesMatch "\.(htaccess|htpasswd|ini|log|sh|inc|bak|sql|conf)$">
+    Require all denied
+</FilesMatch>
+
+<Files "config.php">
+    Require all denied
+</Files>
+
+##############################################
+# Block directories from browser
+##############################################
+RedirectMatch 404 ^/\.git
+RedirectMatch 404 ^/config/
+RedirectMatch 404 ^/database/
+RedirectMatch 404 ^/backups/
+RedirectMatch 404 ^/cron/
+RedirectMatch 404 ^/telegram_bot_admin/
+RedirectMatch 404 ^/telegram_bot_python/
+
+##############################################
+# CACHING
+##############################################
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 month"
+    ExpiresByType application/javascript "access plus 1 month"
+    ExpiresByType image/jpeg "access plus 1 month"
+    ExpiresByType image/png "access plus 1 month"
+    ExpiresByType image/svg+xml "access plus 1 month"
+    ExpiresByType font/woff2 "access plus 1 month"
+    ExpiresByType text/html "access plus 1 hour"
+    ExpiresByType application/json "access plus 1 hour"
+</IfModule>
+
+##############################################
+# COMPRESSION
+##############################################
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json
+</IfModule>
+
+##############################################
+# ERROR PAGES
+##############################################
+ErrorDocument 400 /400.php
+ErrorDocument 401 /401.php
+ErrorDocument 403 /403.php
+ErrorDocument 404 /404.php
+ErrorDocument 500 /500.php
+
+##############################################
+# PHP Settings
+##############################################
+<IfModule mod_php.c>
+    php_value upload_max_filesize 10M
+    php_value post_max_size 10M
+    php_value max_execution_time 300
+    php_value memory_limit 256M
+</IfModule>
+
+##############################################
+# General Config
+##############################################
+DirectoryIndex index.php
+Options -Indexes
+Options +FollowSymLinks
+ServerSignature Off
+AddDefaultCharset UTF-8

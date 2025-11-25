@@ -3132,7 +3132,7 @@ $prizeAmount = $possibleWin;
             // Update user balance via AJAX
             const prizeAmount = <?php echo $possibleWin; ?>;
             
-            fetch('config/game_manager.php', {
+            fetch('../game-status.php', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',

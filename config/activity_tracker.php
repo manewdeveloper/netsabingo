@@ -67,6 +67,8 @@ class ActivityTracker {
             // Check if enhanced columns exist
             $enhancedColumns = $this->checkEnhancedColumns();
             
+            $metaJson = json_encode($metaData);
+
             if ($enhancedColumns) {
                 // Use enhanced insert
                 $stmt = $this->conn->prepare("
@@ -81,6 +83,9 @@ class ActivityTracker {
                 $riskScore = $this->calculateRiskScore($activityType, $metaData);
                 $location = $this->getLocationFromIP($ipAddress);
                 
+                $locationCountry = $location['country'] ?? '';
+                $locationCity = $location['city'] ?? '';
+                
                 $stmt->bind_param(
                     "issssssssssssi",
                     $userId,
@@ -88,14 +93,14 @@ class ActivityTracker {
                     $description,
                     $ipAddress,
                     $userAgent,
-                    json_encode($metaData),
+                    $metaJson,
                     $scope,
                     $this->sessionId,
                     $deviceInfo['device_type'],
                     $deviceInfo['browser'],
                     $deviceInfo['os'],
-                    $location['country'],
-                    $location['city'],
+                    $locationCountry,
+                    $locationCity,
                     $riskScore
                 );
             } else {
@@ -114,7 +119,7 @@ class ActivityTracker {
                     $description,
                     $ipAddress,
                     $userAgent,
-                    json_encode($metaData)
+                    $metaJson
                 );
             }
             

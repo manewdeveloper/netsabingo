@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 
 // Check if user is logged in
@@ -43,7 +44,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NetSa Bingo - Wallet</title>
+    <title>NetSa Bingo Wallet - Manage Your Balance & Transactions</title>
+
+    <!-- SEO Meta Tags - English -->
+    <meta name="description" content="Manage your NetSa Bingo wallet balance, view transaction history, deposit funds via TeleBirr and CBE Birr, and withdraw winnings securely.">
+    <meta name="keywords" content="netsabingo, bingo wallet, ethiopian bingo, telebirr deposit, cbe birr, bingo balance, online bingo ethiopia, free bingo">
+    <meta name="author" content="NetSa Bingo">
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English">
+
+    <!-- Open Graph Tags for Social Media -->
+    <meta property="og:title" content="NetSa Bingo Wallet - Manage Your Balance">
+    <meta property="og:description" content="Manage your NetSa Bingo wallet balance, view transaction history, deposit funds via TeleBirr and CBE Birr, and withdraw winnings securely.">
+    <meta property="og:image" content="https://netsabingo.com/assets/images/logo.png">
+    <meta property="og:url" content="https://netsabingo.com/wallet.php">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="NetSa Bingo">
+
+    <!-- Twitter Card Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="NetSa Bingo Wallet - Manage Your Balance">
+    <meta name="twitter:description" content="Manage your NetSa Bingo wallet balance, view transaction history, deposit funds via TeleBirr and CBE Birr, and withdraw winnings securely.">
+    <meta name="twitter:image" content="https://netsabingo.com/assets/images/logo.png">
+
+    <!-- Additional Meta Tags -->
+    <meta name="theme-color" content="#22c55e">
+    <meta name="msapplication-TileColor" content="#22c55e">
+    <link rel="icon" href="assets/images/logo-removebg-preview.ico" type="image/x-icon">
+
+    <!-- Social Sharing Module -->
+    <script src="assets/js/social-sharing.js"></script>
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://netsabingo.com/wallet.php">
+
+    <!-- Logo Meta Tag -->
+    <link rel="icon" type="image/png" href="assets/images/logo.png">
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "NetSa Bingo Wallet",
+      "description": "Manage your NetSa Bingo wallet balance and transactions",
+      "url": "https://netsabingo.com/wallet.php",
+      "mainEntity": {
+        "@type": "FinancialService",
+        "name": "NetSa Bingo Wallet",
+        "description": "Online wallet service for NetSa Bingo platform",
+        "provider": {
+          "@type": "Organization",
+          "name": "NetSa Bingo",
+          "url": "https://netsabingo.com"
+        }
+      }
+    }
+    </script>
+
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -1350,6 +1408,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
         </div>
         </div><!-- End wallet-grid -->
+
+        <!-- Social Media Sharing Section -->
+        <section class="social-sharing-section">
+            <div class="container">
+                <h2>Share NetSa Bingo</h2>
+                <p>Join the fun! Share NetSa Bingo with friends and family.</p>
+                <div class="social-share-buttons">
+                    <!-- Facebook -->
+                    <button class="share-btn facebook" data-share-platform="facebook" aria-label="Share on Facebook" tabindex="0">
+                        <i class="fab fa-facebook-f" aria-hidden="true"></i>
+                        <span>Facebook</span>
+                    </button>
+
+                    <!-- Telegram -->
+                    <button class="share-btn telegram" data-share-platform="telegram" aria-label="Share on Telegram" tabindex="0">
+                        <i class="fab fa-telegram" aria-hidden="true"></i>
+                        <span>Telegram</span>
+                    </button>
+
+                    <!-- Instagram -->
+                    <button class="share-btn instagram" data-share-platform="instagram" aria-label="Share on Instagram" tabindex="0">
+                        <i class="fab fa-instagram" aria-hidden="true"></i>
+                        <span>Instagram</span>
+                    </button>
+
+                    <!-- TikTok -->
+                    <button class="share-btn tiktok" data-share-platform="tiktok" aria-label="Share on TikTok" tabindex="0">
+                        <i class="fab fa-tiktok" aria-hidden="true"></i>
+                        <span>TikTok</span>
+                    </button>
+
+                    <!-- Twitter/X -->
+                    <button class="share-btn twitter" data-share-platform="twitter" aria-label="Share on Twitter" tabindex="0">
+                        <i class="fab fa-twitter" aria-hidden="true"></i>
+                        <span>Twitter</span>
+                    </button>
+
+                    <!-- WhatsApp -->
+                    <button class="share-btn whatsapp" data-share-platform="whatsapp" aria-label="Share on WhatsApp" tabindex="0">
+                        <i class="fab fa-whatsapp" aria-hidden="true"></i>
+                        <span>WhatsApp</span>
+                    </button>
+
+                    <!-- Copy Link -->
+                    <button class="share-btn copy-link" data-share-platform="copy-link" aria-label="Copy link" tabindex="0">
+                        <i class="fas fa-link" aria-hidden="true"></i>
+                        <span>Copy Link</span>
+                    </button>
+                </div>
+            </div>
+        </section>
     </main>
 
     <!-- Mobile Bottom Navigation -->
@@ -2035,6 +2144,129 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             });
         });
+
     </script>
+
+    <style>
+        /* Social Media Sharing Styles */
+        .social-sharing-section {
+            padding: 60px 20px;
+            background: var(--bg-secondary);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            margin-top: 40px;
+        }
+
+        .social-sharing-section h2 {
+            color: var(--text-primary);
+            text-align: center;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 16px;
+        }
+
+        .social-sharing-section > div > p {
+            color: var(--text-secondary);
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 16px;
+        }
+
+        .social-share-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .share-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            padding: 16px 20px;
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            min-width: 80px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .share-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            border-color: var(--accent-green);
+        }
+
+        .share-btn i {
+            font-size: 20px;
+            margin-bottom: 4px;
+        }
+
+        .share-btn.facebook { color: #1877f2; }
+        .share-btn.facebook:hover { background: rgba(24, 119, 242, 0.1); }
+
+        .share-btn.telegram { color: #0088cc; }
+        .share-btn.telegram:hover { background: rgba(0, 136, 204, 0.1); }
+
+        .share-btn.instagram { color: #e4405f; }
+        .share-btn.instagram:hover { background: rgba(228, 64, 95, 0.1); }
+
+        .share-btn.tiktok { color: #000000; }
+        .share-btn.tiktok:hover { background: rgba(0, 0, 0, 0.1); }
+
+        .share-btn.twitter { color: #1da1f2; }
+        .share-btn.twitter:hover { background: rgba(29, 161, 242, 0.1); }
+
+        .share-btn.whatsapp { color: #25d366; }
+        .share-btn.whatsapp:hover { background: rgba(37, 211, 102, 0.1); }
+
+        .share-btn.copy-link { color: var(--accent-green); }
+        .share-btn.copy-link:hover { background: rgba(34, 197, 94, 0.1); }
+
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .social-share-buttons {
+                gap: 12px;
+                padding: 0 20px;
+            }
+
+            .share-btn {
+                padding: 12px 16px;
+                min-width: 70px;
+                font-size: 12px;
+            }
+
+            .share-btn i {
+                font-size: 18px;
+            }
+
+            .share-btn span {
+                font-size: 11px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .social-share-buttons {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 8px;
+            }
+
+            .share-btn {
+                padding: 10px 12px;
+                min-width: auto;
+                flex: 1;
+            }
+
+            .share-btn span {
+                display: none;
+            }
+        }
+    </style>
 </body>
 </html>

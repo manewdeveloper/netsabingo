@@ -1,0 +1,19 @@
+{
+    "name": "netsabingo/telegram-bot",
+    "description": "NetSa Bingo Telegram Bot - PHP Version",
+    "type": "project",
+    "require": {
+        "php": ">=7.4",
+       
+        "ext-pdo": "*",
+        "ext-mysqli": "*",
+        "ext-json": "*",
+        "ext-curl": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "NetSaBingo\\": "src/"
+        }
+    },
+    "prefer-stable": true
+}

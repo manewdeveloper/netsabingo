@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/activity_tracker.php';
 
 // Check if user is logged in and has admin role
 if (!isLoggedIn() || !hasRole('admin')) {
@@ -9,6 +10,22 @@ if (!isLoggedIn() || !hasRole('admin')) {
 
 // Get current user data
 $currentUser = getCurrentUser();
+
+// Track admin access to user activities page
+trackAdminAction('view_user_activities', null, 'Admin accessed user activities dashboard');
+
+// Track specific admin actions based on URL parameters
+if (isset($_GET['export'])) {
+    trackAdminAction('export_activities', null, 'Admin exported user activities data');
+}
+
+if (isset($_GET['user_id']) && !empty($_GET['user_id'])) {
+    trackAdminAction('filter_user_activities', (int)$_GET['user_id'], 'Admin filtered activities for specific user');
+}
+
+if (isset($_GET['activity_type']) && !empty($_GET['activity_type'])) {
+    trackAdminAction('filter_activity_type', null, 'Admin filtered activities by type: ' . $_GET['activity_type']);
+}
 
 // Check if user_activities table exists
 function checkUserActivitiesTable() {
@@ -346,6 +363,46 @@ function getActivityTypes() {
     }
     
     return $types;
+}
+
+// Handle CSV export
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    trackAdminAction('export_activities_csv', null, 'Admin exported user activities to CSV');
+    
+    // Set CSV headers
+    header('Content-Type: text/csv');
+    header('Content-Disposition: attachment; filename="user_activities_' . date('Y-m-d_H-i-s') . '.csv"');
+    
+    // Open output stream
+    $output = fopen('php://output', 'w');
+    
+    // Write CSV headers
+    fputcsv($output, [
+        'ID', 'User ID', 'Username', 'Activity Type', 'Category', 'Description', 
+        'IP Address', 'Location', 'Risk Level', 'Created At'
+    ]);
+    
+    // Get all activities for export (remove limit)
+    $exportActivities = getUserActivities($filters, 10000, 0);
+    
+    // Write data rows
+    foreach ($exportActivities as $activity) {
+        fputcsv($output, [
+            $activity['id'],
+            $activity['user_id'],
+            $activity['username'] ?? 'Unknown',
+            $activity['activity_type'],
+            $activity['category'],
+            $activity['description'] ?? '',
+            $activity['ip_address'] ? (is_string($activity['ip_address']) ? $activity['ip_address'] : inet_ntop($activity['ip_address'])) : 'N/A',
+            $activity['location'] ?? 'Unknown',
+            $activity['risk_level'],
+            $activity['created_at']
+        ]);
+    }
+    
+    fclose($output);
+    exit;
 }
 
 // Handle filters
@@ -1039,21 +1096,63 @@ $totalPages = ceil($totalCount / $limit);
 
         // View user profile
         function viewUser(userId) {
+            // Track admin action via AJAX before redirect
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'view_user_profile',
+                    target_user_id: userId,
+                    description: 'Admin viewed user profile from activities page'
+                })
+            });
+            
             window.location.href = `users.php?view=${userId}`;
         }
 
         // View activity details
         function viewDetails(activityId) {
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'view_activity_details',
+                    activity_id: activityId,
+                    description: 'Admin viewed detailed activity information'
+                })
+            });
+            
             showActivityDetails(activityId);
         }
 
         // Refresh activities
         function refreshActivities() {
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'refresh_activities',
+                    description: 'Admin refreshed user activities dashboard'
+                })
+            });
+            
             location.reload();
         }
 
         // Export activities
         function exportActivities() {
+            // Track admin action
+            fetch('ajax/track_admin_action.php', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    action: 'export_activities',
+                    description: 'Admin exported user activities data'
+                })
+            });
+            
             const params = new URLSearchParams(window.location.search);
             params.set('export', 'csv');
             window.location.href = `user-activities.php?${params.toString()}`;

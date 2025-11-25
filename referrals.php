@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 
@@ -237,7 +238,13 @@ function generateUniqueReferralCode($conn): string {
 // Get referral link
 function getReferralLink(string $code): string {
     $baseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://$_SERVER[HTTP_HOST]";
-    return $baseUrl . "/register.php?ref=" . $code;
+    return $baseUrl . "/login.php?ref=" . $code;
+}
+
+// Get share page link with referral code
+function getShareLink(string $code): string {
+    $baseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://$_SERVER[HTTP_HOST]";
+    return $baseUrl . "/share.php?code=" . urlencode($code);
 }
 
 // Get user referral statistics
@@ -675,21 +682,17 @@ function getReferralMilestones(int $userId): array {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         /* CSS Variables */
-           :root {
-            --bg-primary: #0a192f;
-            --bg-secondary: #172a45;
-            --bg-card: rgba(23, 42, 69, 0.8);
-            --bg-tertiary: #1e3a5f;
-            --text-primary: #ffffff;
-            --text-secondary: #8892b0;
-            --text-muted: #64748b;
-            --accent-green: #22c55e;
-            --accent-red: #ef4444;
-            --accent-gold: #fbbf24;
-            --accent-blue: #3b82f6;
-            --border-color: #ffffff1a;
-            --shadow-glow: 0 0 30px rgba(34, 197, 94, 0.3);
-            --shadow-card: 0 10px 40px rgba(0, 0, 0, 0.3);
+        :root {
+            --primary: #007bff;
+            --secondary: #6c757d;
+            --light: #f8f9fa;
+            --dark: #343a40;
+            --white: #ffffff;
+            --border: #dee2e6;
+            --success: #28a745;
+            --error: #dc3545;
+            --warning: #ffc107;
+            --info: #17a2b8;
         }
 
         /* Reset and Base Styles */
@@ -2287,6 +2290,12 @@ function getReferralMilestones(int $userId): array {
                 
                 <div class="share-options">
                     <h5>Choose how to share:</h5>
+                    <div style="margin-bottom: 20px; text-align: center;">
+                        <a href="#" id="openSharePageBtn" style="background: linear-gradient(135deg, #22c55e, #16a34a); color: white; padding: 14px 28px; border-radius: 10px; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; font-weight: 600;">
+                            <i class="fas fa-share-alt"></i>
+                            <span>Open Share Page (All Social Media)</span>
+                        </a>
+                    </div>
                     <div class="share-buttons-grid">
                         <button class="share-option" onclick="shareReferral('copy')">
                             <i class="fas fa-copy"></i>
@@ -2304,9 +2313,9 @@ function getReferralMilestones(int $userId): array {
                             <i class="fab fa-twitter"></i>
                             <span>Twitter</span>
                         </button>
-                        <button class="share-option" onclick="shareReferral('email')">
-                            <i class="fas fa-envelope"></i>
-                            <span>Email</span>
+                        <button class="share-option" onclick="shareReferral('telegram')">
+                            <i class="fab fa-telegram"></i>
+                            <span>Telegram</span>
                         </button>
                         <button class="share-option" onclick="generateQRCode()">
                             <i class="fas fa-qrcode"></i>
@@ -2329,7 +2338,7 @@ function getReferralMilestones(int $userId): array {
     </div>
 
     <!-- Mobile Bottom Navigation -->
-    <div class="mobile-bottom-nav">
+    <nav class="mobile-bottom-nav" role="navigation" aria-label="Mobile navigation">
         <!-- Home -->
         <a href="home.php" class="mobile-nav-item">
             <i class="fas fa-home mobile-nav-icon"></i>
@@ -2586,9 +2595,15 @@ function getReferralMilestones(int $userId): array {
     function showShareModal() {
         const modal = document.getElementById('shareModal');
         const referralLink = document.getElementById('referralLink').value;
+        const referralCode = document.getElementById('referralCode').value;
         
-        if (referralLink && referralLink !== 'No code generated') {
+        if (referralLink && referralLink !== 'No code generated' && referralCode && referralCode !== 'No code generated') {
             document.getElementById('modalReferralLink').value = referralLink;
+            // Update share page button link
+            const sharePageBtn = document.getElementById('openSharePageBtn');
+            if (sharePageBtn) {
+                sharePageBtn.href = 'share.php?code=' + encodeURIComponent(referralCode);
+            }
             modal.style.display = 'flex';
         } else {
             showToast('Please generate a referral code first', 'error');
@@ -2898,20 +2913,16 @@ function getReferralMilestones(int $userId): array {
 <style>
 /* CSS Variables */
 :root {
-    --primary-color: #22c55e;
-    --secondary-color: #16a34a;
-    --accent-color: #10b981;
-    --warning-color: #f59e0b;
-    --info-color: #3b82f6;
-    --danger-color: #ef4444;
-    --dark-color: #1f2937;
-    --light-color: #f8fafc;
-    --text-muted: #6b7280;
-    --border-color: #e5e7eb;
-    --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);
-    --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
-    --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1);
+    --primary: #007bff;
+    --secondary: #6c757d;
+    --light: #f8f9fa;
+    --dark: #343a40;
+    --white: #ffffff;
+    --border: #dee2e6;
+    --success: #28a745;
+    --error: #dc3545;
+    --warning: #ffc107;
+    --info: #17a2b8;
 }
 
 /* Reset and Base Styles */

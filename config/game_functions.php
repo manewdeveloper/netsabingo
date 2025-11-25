@@ -728,6 +728,25 @@ function getUserCard(int $gameId, int $userId): ?array {
 }
 
 /**
+ * Get next round number for a game
+ */
+function getNextRoundNumber(int $gameId): int {
+    global $conn;
+
+    try {
+        $stmt = $conn->prepare("SELECT COALESCE(MAX(round_number), 0) + 1 AS next_round FROM game_rounds WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $row = $result->fetch_assoc();
+        return (int)($row['next_round'] ?? 1);
+    } catch (Exception $e) {
+        error_log("Get next round number error: " . $e->getMessage());
+        return 1;
+    }
+}
+
+/**
  * Start game timer for a specific game
  */
 function startGameTimer(int $gameId): bool {
@@ -750,13 +769,15 @@ function startGameTimer(int $gameId): bool {
             return true;
         }
         
+        $roundNumber = getNextRoundNumber($gameId);
+        
         // Create a new round with timer starting now + 60 seconds
         $startTime = date('Y-m-d H:i:s', strtotime('+60 seconds'));
         $stmt = $conn->prepare("
-            INSERT INTO game_rounds (game_id, status, scheduled_start_at, created_at) 
-            VALUES (?, 'scheduled', ?, NOW())
+            INSERT INTO game_rounds (game_id, round_number, status, scheduled_start_at, created_at) 
+            VALUES (?, ?, 'scheduled', ?, NOW())
         ");
-        $stmt->bind_param("is", $gameId, $startTime);
+        $stmt->bind_param("iis", $gameId, $roundNumber, $startTime);
         
         if ($stmt->execute()) {
             error_log("Started new game round for game $gameId with start time: $startTime");

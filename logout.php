@@ -1,8 +1,11 @@
 <?php
+require_once __DIR__ . '/config/activity_tracker.php';
+
 // Bingo System Logout
 session_start();
 
 // Destroy all session data
+trackLogout();
 session_destroy();
 
 // Clear session cookie

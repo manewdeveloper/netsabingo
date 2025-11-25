@@ -165,10 +165,12 @@ function phoneExists($phoneNumber) {
 /**
  * Create user with phone number
  */
-function createUserWithPhone($username, $phoneNumber, $password) {
+function createUserWithPhone($username, $phoneNumber, $password, $referralCode = null) {
     global $conn;
     
     try {
+        $conn->begin_transaction();
+        
         $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
         
         $stmt = $conn->prepare("
@@ -178,12 +180,60 @@ function createUserWithPhone($username, $phoneNumber, $password) {
         $stmt->bind_param("sss", $username, $phoneNumber, $hashedPassword);
         
         if ($stmt->execute()) {
-            return $conn->insert_id;
+            $userId = $conn->insert_id;
+            
+            // Create wallet with 20 birr welcome bonus for new users
+            $bonusAmount = 20.00;
+            $walletStmt = $conn->prepare("
+                INSERT INTO wallets (user_id, balance, currency, created_at) 
+                VALUES (?, ?, 'ETB', NOW())
+            ");
+            $walletStmt->bind_param("id", $userId, $bonusAmount);
+            $walletStmt->execute();
+            
+            // Create transaction record for welcome bonus
+            $transactionStmt = $conn->prepare("
+                INSERT INTO transactions (
+                    user_id, 
+                    amount, 
+                    transaction_type, 
+                    description, 
+                    status, 
+                    created_at
+                ) VALUES (?, ?, 'bonus', ?, 'completed', NOW())
+            ");
+            $description = "Welcome bonus for new user registration";
+            $transactionStmt->bind_param("ids", $userId, $bonusAmount, $description);
+            $transactionStmt->execute();
+            
+            // Process referral if referral code provided
+            if (!empty($referralCode)) {
+                require_once __DIR__ . '/../config/referral_helper.php';
+                $referralProcessed = processUserReferral($userId, $referralCode);
+                
+                if ($referralProcessed) {
+                    error_log("Referral processed for user $userId with code $referralCode");
+        }
+            }
+            
+            // Auto-generate referral code for the new user
+            require_once __DIR__ . '/../config/referral_helper.php';
+            $newReferralCode = generateAndAssignReferralCode($userId);
+            
+            $conn->commit();
+            
+            error_log("New user created: ID=$userId, Username=$username, Bonus=$bonusAmount birr");
+            
+            return $userId;
         }
         
+        $conn->rollback();
         return false;
         
     } catch (Exception $e) {
+        if ($conn->in_transaction()) {
+            $conn->rollback();
+        }
         error_log('User creation error: ' . $e->getMessage());
         return false;
     }
@@ -194,11 +244,26 @@ function createUserWithPhone($username, $phoneNumber, $password) {
  */
 function validateEthiopianPhone($phone) {
     // Remove any non-digit characters
-    $phone = preg_replace('/[^0-9]/', '', $phone);
+    $clean_phone = preg_replace('/[^0-9]/', '', $phone);
+    
+    // Handle +251 country code
+    if (strpos($phone, '+251') === 0 || strpos($phone, '251') === 0) {
+        // Remove country code and add 0
+        $clean_phone = '0' . substr($clean_phone, 3);
+    }
+    
+    // Ensure it starts with 09
+    if (!preg_match('/^09/', $clean_phone)) {
+        if (preg_match('/^9/', $clean_phone)) {
+            $clean_phone = '0' . $clean_phone;
+        } elseif (strlen($clean_phone) == 9) {
+            $clean_phone = '0' . $clean_phone;
+        }
+    }
     
     // Check if it starts with 09 and has 9-10 digits total
-    if (preg_match('/^09[0-9]{8,9}$/', $phone)) {
-        return $phone;
+    if (preg_match('/^09[0-9]{8,9}$/', $clean_phone)) {
+        return $clean_phone;
     }
     
     return false;

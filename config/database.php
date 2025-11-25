@@ -20,7 +20,9 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // Database configuration
+// Plesk Production Database Settings
 define('DB_HOST', 'localhost');
+define('DB_PORT', 3306);
 define('DB_NAME', 'bingowebsite');
 define('DB_USER', 'root');
 define('DB_PASS', '');
@@ -33,23 +35,45 @@ function getConnection(): mysqli {
     
     if ($conn === null) {
         try {
-            $conn = new mysqli(
+            // Initialize mysqli with error reporting
+            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+            
+            $conn = @new mysqli(
                 DB_HOST,
                 DB_USER,
                 DB_PASS,
-                DB_NAME
+                DB_NAME,
+                DB_PORT
             );
             
             if ($conn->connect_error) {
-                throw new Exception("Connection failed: " . $conn->connect_error);
+                $errorCode = $conn->connect_errno;
+                $errorMsg = $conn->connect_error;
+                
+                // Log detailed error information
+                error_log("Database connection failed - Code: $errorCode, Message: $errorMsg");
+                error_log("Connection details - Host: " . DB_HOST . ", Port: " . DB_PORT . ", Database: " . DB_NAME . ", User: " . DB_USER);
+                
+                // Handle specific error 2054 (authentication method issue)
+                if ($errorCode == 2054) {
+                    error_log("ERROR 2054: MySQL authentication method mismatch. The server uses 'caching_sha2_password' but PHP client doesn't support it.");
+                    error_log("SOLUTION: Contact your hosting provider to change the MySQL user authentication method to 'mysql_native_password'");
+                    error_log("SQL Command: ALTER USER '" . DB_USER . "'@'%' IDENTIFIED WITH mysql_native_password BY 'password';");
+                }
+                
+                throw new Exception("Connection failed: " . $errorMsg . " (Error Code: $errorCode)");
             }
             
             // Set charset
             $conn->set_charset(DB_CHARSET);
             
+            // Set connection options to help with MySQL 8+ compatibility
+            $conn->options(MYSQLI_OPT_CONNECT_TIMEOUT, 10);
+            
         } catch (Exception $e) {
             // Log error and show user-friendly message
             error_log("Database connection error: " . $e->getMessage());
+            error_log("Stack trace: " . $e->getTraceAsString());
             die("Database connection failed. Please try again later.");
         }
     }
@@ -63,7 +87,7 @@ function getPDOConnection(): PDO {
     
     if ($pdo === null) {
         try {
-            $dsn = "mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=" . DB_CHARSET;
+            $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME . ";charset=" . DB_CHARSET;
             $pdo = new PDO($dsn, DB_USER, DB_PASS, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -329,21 +353,89 @@ function updateGameStatus(int $gameId, string $status): bool {
  */
 function deleteGame(int $gameId): bool {
     $conn = getConnection();
-    
+
     try {
         // Start transaction
         $conn->begin_transaction();
-        
-        // Delete related transactions first
+
+        // Delete related records in order to avoid foreign key constraint violations
+        // Order matters: delete from tables that reference other tables first
+
+        // Delete user timer sessions (references game_id)
+        $stmt = $conn->prepare("DELETE FROM user_timer_sessions WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete game timers (references game_id)
+        $stmt = $conn->prepare("DELETE FROM game_timers WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete game states (references game_id)
+        $stmt = $conn->prepare("DELETE FROM game_states WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete card history (references game_id and confirmed_card_id)
+        $stmt = $conn->prepare("DELETE FROM card_history WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete game history (references game_id and confirmed_card_id)
+        $stmt = $conn->prepare("DELETE FROM game_history WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete confirmed cards (references game_id)
+        $stmt = $conn->prepare("DELETE FROM confirmed_cards WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete cards (references game_id, round_id)
+        $stmt = $conn->prepare("DELETE FROM cards WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete game players (references game_id, round_id)
+        $stmt = $conn->prepare("DELETE FROM game_players WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete game rounds (references game_id) - CASCADE will handle related records
+        $stmt = $conn->prepare("DELETE FROM game_rounds WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete game statistics (references game_id) - CASCADE will handle this
+        $stmt = $conn->prepare("DELETE FROM game_statistics WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete game performance records (references game_id) - CASCADE will handle this
+        $stmt = $conn->prepare("DELETE FROM game_performance WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete select_cards (references game_id) - CASCADE will handle this
+        $stmt = $conn->prepare("DELETE FROM select_cards WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete winner announcements (references game_id) - CASCADE will handle this
+        $stmt = $conn->prepare("DELETE FROM winner_announcements WHERE game_id = ?");
+        $stmt->bind_param("i", $gameId);
+        $stmt->execute();
+
+        // Delete related transactions (references game_id)
         $stmt = $conn->prepare("DELETE FROM transactions WHERE game_id = ?");
         $stmt->bind_param("i", $gameId);
         $stmt->execute();
-        
-        // Delete the game
+
+        // Finally, delete the game
         $stmt = $conn->prepare("DELETE FROM games WHERE id = ?");
         $stmt->bind_param("i", $gameId);
         $result = $stmt->execute();
-        
+
         if ($result) {
             $conn->commit();
             return true;
@@ -351,7 +443,7 @@ function deleteGame(int $gameId): bool {
             $conn->rollback();
             return false;
         }
-        
+
     } catch (Exception $e) {
         $conn->rollback();
         error_log("Delete game error: " . $e->getMessage());
@@ -504,27 +596,35 @@ function updateUserWallet(int $userId, float $amount, string $type = 'credit'): 
         $stmt->bind_param("di", $newBalance, $userId);
         $stmt->execute();
         
-        // Log transaction
-        $stmt = $conn->prepare("
-            INSERT INTO transactions (user_id, wallet_id, type, status, amount, currency, reference_code, meta_json, created_at) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
-        ");
-        $description = ($type === 'credit') ? 'Admin credit' : 'Admin debit';
-        $referenceCode = ($type === 'credit') ? 'ADMIN-CREDIT-' . time() : 'ADMIN-DEBIT-' . time();
-        $metaJson = json_encode(['description' => $description, 'balance_before' => $currentBalance, 'balance_after' => $newBalance]);
-        $status = 'completed';
-        $currency = 'ETB';
-        
-        // Get wallet_id
-        $walletStmt = $conn->prepare("SELECT id FROM wallets WHERE user_id = ?");
-        $walletStmt->bind_param("i", $userId);
-        $walletStmt->execute();
-        $walletResult = $walletStmt->get_result();
-        $wallet = $walletResult->fetch_assoc();
-        $walletId = $wallet['id'] ?? null;
-        
-        $stmt->bind_param("iissssss", $userId, $walletId, $type, $status, $amount, $currency, $referenceCode, $metaJson);
-        $stmt->execute();
+        // Log transaction (try to insert, but don't fail if it doesn't work)
+        try {
+            // Map credit/debit to valid transaction types
+            // Valid types: 'deposit','withdrawal','purchase_card','prize','fee','refund','adjustment'
+            $transactionType = ($type === 'credit') ? 'deposit' : 'purchase_card';
+            $description = ($type === 'credit') ? 'Admin credit' : 'Card purchase';
+            $referenceCode = ($type === 'credit') ? 'ADMIN-CREDIT-' . time() : 'CARD-PURCHASE-' . time();
+            $metaJson = json_encode(['description' => $description, 'balance_before' => $currentBalance, 'balance_after' => $newBalance]);
+            $status = 'completed';
+            $currency = 'ETB';
+            
+            // Get wallet_id
+            $walletStmt = $conn->prepare("SELECT id FROM wallets WHERE user_id = ?");
+            $walletStmt->bind_param("i", $userId);
+            $walletStmt->execute();
+            $walletResult = $walletStmt->get_result();
+            $wallet = $walletResult->fetch_assoc();
+            $walletId = $wallet['id'] ?? null;
+            
+            $stmt = $conn->prepare("
+                INSERT INTO transactions (user_id, wallet_id, type, status, amount, currency, reference_code, meta_json, created_at) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $stmt->bind_param("iissssss", $userId, $walletId, $transactionType, $status, $amount, $currency, $referenceCode, $metaJson);
+            $stmt->execute();
+        } catch (Exception $e) {
+            // Log transaction error but don't fail the wallet update
+            error_log("Transaction logging error (wallet update still succeeded): " . $e->getMessage());
+        }
         
         $conn->commit();
         return true;
@@ -938,21 +1038,65 @@ function authenticateUser(string $username, string $password): ?array {
     $conn = getConnection();
     
     try {
-        $stmt = $conn->prepare("SELECT id, username, email, password_hash, role FROM users WHERE username = ?");
-        $stmt->bind_param("s", $username);
+        // Try to authenticate by phone number (username can be phone)
+        // Check both username and phone columns
+        $stmt = $conn->prepare("SELECT id, username, email, password_hash, phone, role, password_hash FROM users WHERE phone = ? OR username = ?");
+        $stmt->bind_param("ss", $username, $username);
         $stmt->execute();
         $result = $stmt->get_result();
         
         if ($result->num_rows === 1) {
             $user = $result->fetch_assoc();
-            if (password_verify($password, $user['password_hash'])) {
-                // Set default role if not exists
-                if (!isset($user['role']) || empty($user['role'])) {
-                    $user['role'] = 'player';
+            
+            // Check if password_hash exists and verify it
+            $passwordHash = $user['password_hash'] ?? null;
+            
+            if ($passwordHash) {
+                // Check if password_hash is a temporary format (from Python)
+                if (strpos($passwordHash, 'TEMP:') === 0) {
+                    // Extract the actual password
+                    $actualPassword = substr($passwordHash, 5);
+                    if ($actualPassword === $password) {
+                        // Re-hash password using PHP's password_hash
+                        $newHash = password_hash($password, PASSWORD_DEFAULT);
+                        $updateStmt = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+                        $updateStmt->bind_param("si", $newHash, $user['id']);
+                        $updateStmt->execute();
+                        
+                        if (!isset($user['role']) || empty($user['role'])) {
+                            $user['role'] = 'player';
+                        }
+                        unset($user['password_hash']);
+                        return $user;
+                    }
+                } else {
+                    // Verify password using PHP's password_verify
+                    if (password_verify($password, $passwordHash)) {
+                        // Set default role if not exists
+                        if (!isset($user['role']) || empty($user['role'])) {
+                            $user['role'] = 'player';
+                        }
+                        // Remove password from returned data
+                        unset($user['password_hash']);
+                        return $user;
+                    }
                 }
-                // Remove password from returned data
-                unset($user['password_hash']);
-                return $user;
+            } else {
+                // If no password_hash, check if password matches (for backward compatibility)
+                // This should not happen in production, but handle it gracefully
+                if (isset($user['password']) && $user['password'] === $password) {
+                    // Re-hash password using PHP's password_hash
+                    $newHash = password_hash($password, PASSWORD_DEFAULT);
+                    $updateStmt = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+                    $updateStmt->bind_param("si", $newHash, $user['id']);
+                    $updateStmt->execute();
+                    
+                    if (!isset($user['role']) || empty($user['role'])) {
+                        $user['role'] = 'player';
+                    }
+                    unset($user['password_hash']);
+                    return $user;
+                }
             }
         }
         
@@ -961,6 +1105,32 @@ function authenticateUser(string $username, string $password): ?array {
         error_log("Authentication error: " . $e->getMessage());
         return null;
     }
+}
+
+/**
+ * Normalize phone number for login (Ethiopian format)
+ * Handles multiple formats: +251, 251, 09, 9XXXXXXXX
+ */
+function normalizePhoneForLogin(string $phone): string {
+    // Remove any non-digit characters
+    $clean_phone = preg_replace('/\D/', '', $phone);
+    
+    // Handle +251 or 251 country code
+    if (substr($clean_phone, 0, 3) === '251') {
+        $clean_phone = '0' . substr($clean_phone, 3);
+    }
+    
+    // Ensure it starts with 09
+    if (!preg_match('/^09/', $clean_phone)) {
+        if (substr($clean_phone, 0, 1) === '9' && strlen($clean_phone) >= 9) {
+            $clean_phone = '0' . $clean_phone;
+        } elseif (strlen($clean_phone) == 9) {
+            $clean_phone = '0' . $clean_phone;
+        }
+    }
+    
+    // Return normalized phone if valid (10-11 digits starting with 09), otherwise return original
+    return (strlen($clean_phone) >= 10 && preg_match('/^09/', $clean_phone)) ? $clean_phone : $phone;
 }
 
 /**

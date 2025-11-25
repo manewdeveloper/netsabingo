@@ -14,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once '../config/database.php';
+require_once __DIR__ . '/../config/activity_tracker.php';
 require_once '../config/telebirr_direct_payment.php';
 
 // Check if user is logged in

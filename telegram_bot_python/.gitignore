@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# Logs
+*.log
+*.log.*
+bot.log
+bot_error.log
+bot_status.log
+bot.pid
+
+# Configuration (DO NOT COMMIT WITH REAL PASSWORDS)
+config/settings.py
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keep example config
+!config/settings.production.example.py
+

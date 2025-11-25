@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/game_functions.php';
 require_once 'config/confirm_card_functions.php';
 require_once 'config/timer_system.php';
@@ -96,9 +97,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     exit;
                 }
                 
-                // Don't confirm yet, just redirect to confirm-card page with reasonable time
-                // Use 45 seconds as default confirmation time (enough for user to review)
-                $confirmationTime = 45;
+                // Use actual remaining time from this page for confirmation countdown
+                $confirmationTime = max(0, $remainingSeconds);
+                $_SESSION['current_game']['confirm_timer_target_time'] = time() + $confirmationTime;
+                $_SESSION['current_game']['last_confirm_time_left'] = $confirmationTime;
                 echo json_encode([
                     'success' => true, 
                     'message' => 'Card ready for confirmation',
@@ -144,7 +146,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 
                 if ($existingCard) {
                     // Card exists, redirect to display page
-                    $confirmationTime = 45;
+                    $confirmationTime = max(0, $remainingSeconds);
+                    $_SESSION['current_game']['confirm_timer_target_time'] = time() + $confirmationTime;
+                    $_SESSION['current_game']['last_confirm_time_left'] = $confirmationTime;
                     echo json_encode([
                         'success' => true, 
                         'message' => "Card #$selectedNumber found!",
@@ -152,7 +156,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     ]);
                 } else {
                     // Redirect to confirmation page with pre-generated card
-                    $confirmationTime = 45;
+                    $confirmationTime = max(0, $remainingSeconds);
+                    $_SESSION['current_game']['confirm_timer_target_time'] = time() + $confirmationTime;
+                    $_SESSION['current_game']['last_confirm_time_left'] = $confirmationTime;
                     echo json_encode([
                         'success' => true, 
                         'message' => "Card #$selectedNumber ready for confirmation",
@@ -183,9 +189,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 exit;
                 
             case 'clear_all_selections':
-                // Clear all user selections when timer expires
-                $success = clearUserSelection($gameId, $currentUser['id']);
-                echo json_encode(['success' => $success]);
+                // Clear all user selections for this game when timer expires
+                try {
+                    $pdo = getPDOConnection();
+                    $sql = "DELETE FROM select_cards WHERE game_id = ?";
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute([$gameId]);
+                    echo json_encode(['success' => true]);
+                } catch (Exception $e) {
+                    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+                }
                 exit;
                 
             case 'check_confirmed_cards':
@@ -485,75 +498,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             align-items: center;
         }
 
-        /* Card Price Banner */
+        /* Card Price Banner - Desktop */
         .card-price-banner {
-            background: var(--bg-button);
-            color: var(--text-button);
-            padding: 16px 32px;
+            background: #dee1e6;
+            color: #1a202c;
+            padding: 16px 24px;
             border-radius: 12px;
-            font-size: 18px;
+            font-size: 16px;
             font-weight: 600;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 16px;
-            margin-bottom: 40px;
-            box-shadow: var(--shadow-button);
-            transition: all 0.3s ease;
-            cursor: pointer;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
             width: 100%;
-            max-width: 700px;
+            max-width: 1000px;
+        }
+
+        @media (max-width: 768px) {
+            .card-price-banner {
+                background: #dee1e6;
+            }
         }
 
         .banner-left {
             display: flex;
             align-items: center;
             gap: 12px;
+            color: #1a202c;
+            font-weight: 600;
         }
 
         .back-btn {
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            color: var(--text-button);
-            padding: 8px 12px;
-            border-radius: 8px;
-            font-size: 14px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .back-btn:hover {
-            background: rgba(255, 255, 255, 0.2);
-            transform: translateY(-1px);
+            display: none; /* Hide back button on desktop banner */
         }
 
         .stake-amount {
-            color: var(--accent-green);
-            font-weight: 700;
-            font-size: 20px;
+            color: #f30505ff;
+            font-weight: 600;
+            font-size: 16px;
         }
 
         .banner-center {
-            flex: 1;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        .countdown-display {
-            font-family: 'Courier New', monospace;
-            font-size: 18px;
-            font-weight: 600;
-            color: var(--accent-red);
-            padding: 8px 16px;
-            background: rgba(239, 68, 68, 0.1);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            border-radius: 8px;
-            min-width: 80px;
-            text-align: center;
+            display: none; /* Hide countdown on desktop banner */
         }
 
         .banner-right {
@@ -562,61 +550,110 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             gap: 12px;
         }
 
-        .possible-win {
-            color: var(--accent-green);
-            font-weight: 600;
-            font-size: 16px;
+        .shuffle-btn {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            color: #eb4b0cff;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 44px;
+            height: 44px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
         }
 
-        .card-price-banner:hover {
-            background: var(--bg-button-hover);
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        .shuffle-btn:hover {
+            background: #f1f5f9;
+            transform: scale(1.05);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        .possible-win {
+            display: none; /* Hide on desktop banner */
         }
 
         .close-icon {
-            font-size: 20px;
-            opacity: 0.8;
-            transition: opacity 0.3s ease;
+            display: none; /* Hide on desktop banner */
         }
 
-        .card-price-banner:hover .close-icon {
-            opacity: 1;
+        @media (max-width: 768px) {
+            .back-btn {
+                display: flex; /* Show back button on mobile */
+            }
+            .banner-center {
+                display: flex; /* Show countdown on mobile */
+            }
+            .possible-win {
+                display: block; /* Show on mobile */
+            }
+            .close-icon {
+                display: block; /* Show on mobile */
+            }
+            .shuffle-btn {
+                display: none; /* Hide shuffle on mobile */
+            }
         }
 
-        /* Number Grid Container */
+        /* Number Grid Container - Desktop */
         .number-grid-container {
-            background: #f8fafc;
+            background: #352e754f;
             border-radius: 16px;
-            padding: 40px;
-            box-shadow: var(--shadow-card);
+            padding: 30px;
+            box-shadow: 0 4px 20px rgba(130, 120, 228, 0.2);
             width: 100%;
-            max-width: 900px;
+            max-width: 1200px;
         }
 
-        /* Number Grid */
+        /* Number Grid - Desktop: 17 columns */
         .numbers-grid {
             display: grid;
-            grid-template-columns: repeat(10, 1fr);
-            gap: 8px;
+            grid-template-columns: repeat(17, 1fr);
+            gap: 6px;
             width: 100%;
+        }
+
+        @media (max-width: 768px) {
+            .number-grid-container {
+                background: #0f274b;
+                padding: 16px;
+            }
+            .numbers-grid {
+                grid-template-columns: repeat(10, 1fr);
+                gap: 4px;
+            }
         }
 
         .number-btn {
             aspect-ratio: 1;
-            background: #ffffff;
-            border: 2px solid #e2e8f0;
-            border-radius: 8px;
-            color: #000000;
+           
+            background: #e2e8f0;
+            border: 2px solid #104488ff;
+            border-radius: 6px;
+            color: #1a202c;
             font-family: 'Inter', sans-serif;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 500;
             cursor: pointer;
             transition: all 0.2s ease;
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 40px;
+            min-height: 36px;
+        }
+
+        @media (max-width: 768px) {
+            .number-btn {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 4px;
+                font-size: 10px;
+                min-height: 24px;
+            }
         }
 
         .number-btn:hover {
@@ -1474,12 +1511,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         </nav>
     </header>
 
-    <!-- Mobile Header -->
+  <!-- Mobile Header -->
     <div class="mobile-header">
         <!-- Left Side -->
         <div class="mobile-header-left">
-            <button class="hamburger-btn" onclick="goBack()" aria-label="Go back">
-                <i class="fas fa-arrow-left"></i>
+            <button class="hamburger-btn" onclick="toggleDrawer()" aria-label="Open menu">
+                <i class="fas fa-bars"></i>
             </button>
             <div class="mobile-balance-display">ETB <?php echo number_format($balance, 2); ?></div>
         </div>
@@ -1500,11 +1537,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     <!-- Side Drawer Menu -->
     <div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer()"></div>
     <div class="side-drawer" id="sideDrawer">
-        <a href="home.php" class="drawer-menu-item">
+        <a href="home.php" class="drawer-menu-item active">
             <i class="fas fa-th-large"></i>
             <span>Dashboard</span>
         </a>
-        <a href="#" class="drawer-menu-item active">
+        <a href="#" class="drawer-menu-item">
             <i class="fas fa-play-circle"></i>
             <span>How to play</span>
         </a>
@@ -1547,8 +1584,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         <i class="fas fa-arrow-left"></i>
                         <span>Back</span>
                     </button>
-                    <span>Stake:</span>
-                    <span class="stake-amount"><?php echo $cardPrice; ?> Birr</span>
+                    <span><?php echo $cardPrice; ?> Birr Per Card</span>
                 </div>
                 <div class="banner-center">
                     <div class="countdown-display" id="countdownTimer">
@@ -1557,6 +1593,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 </div>
                 <div class="banner-right">
                     <span class="possible-win">Win: <?php echo $possibleWin; ?> ETB</span>
+                    <button class="shuffle-btn" onclick="shuffleNumbers()" title="Shuffle">
+                        <i class="fas fa-exchange-alt"></i>
+                    </button>
                     <i class="fas fa-times close-icon" onclick="resetSelection()"></i>
                 </div>
             </div>
@@ -1600,6 +1639,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         // Go back function
         function goBack() {
             window.location.href = 'game.php?game=<?php echo $gameId; ?>&stake=<?php echo $cardPrice; ?>&possiblewin=<?php echo $possibleWin; ?>';
+        }
+
+        // Shuffle numbers function
+        function shuffleNumbers() {
+            const grid = document.getElementById('numbersGrid');
+            const buttons = Array.from(grid.querySelectorAll('.number-btn'));
+            const numbers = buttons.map(btn => parseInt(btn.textContent));
+            
+            // Shuffle array
+            for (let i = numbers.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [numbers[i], numbers[j]] = [numbers[j], numbers[i]];
+            }
+            
+            // Update button text and onclick handlers
+            buttons.forEach((btn, index) => {
+                const num = numbers[index];
+                btn.textContent = num;
+                btn.onclick = () => selectNumber(btn, num);
+            });
+        }
+
+        // Reset selection function
+        function resetSelection() {
+            document.querySelectorAll('.number-btn.selected').forEach(btn => {
+                btn.classList.remove('selected');
+            });
         }
 
         // Side Drawer Toggle
@@ -1668,6 +1734,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             .then(data => {
                 if (data.success) {
                     console.log('All selections cleared successfully');
+                    // Immediately clear all selection styling from UI
+                    document.querySelectorAll('.number-btn.selected, .number-btn.current-user-selected, .number-btn.other-selected').forEach(btn => {
+                        btn.classList.remove('selected', 'current-user-selected', 'other-selected');
+                        btn.disabled = false;
+                        btn.style.pointerEvents = '';
+                        btn.style.cursor = '';
+                        // Reset button text in case it was changed
+                        const number = Array.from(btn.parentNode.children).indexOf(btn) + 1;
+                        btn.textContent = number;
+                    });
                 } else {
                     console.log('Failed to clear selections');
                 }
@@ -1754,21 +1830,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 }
                 return;
             }
-            
+
             // Clear any previous selection
             document.querySelectorAll('.number-btn.selected').forEach(btn => {
                 btn.classList.remove('selected');
             });
-            
-            // Select the new number
-            button.classList.add('selected');
-            
+
+            // Select the new number and immediately shade it green for current user
+            button.classList.add('selected', 'current-user-selected');
+
             // Add selection animation
             button.style.transform = 'scale(0.95)';
             setTimeout(() => {
                 button.style.transform = '';
             }, 100);
-            
+
             // Check time remaining
             if (timeLeft <= 0) {
                 showNotification('Time has expired. Please select a new game.', 'error');
@@ -1777,11 +1853,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 }, 2000);
                 return;
             }
-            
+
             // Show loading state
             button.disabled = true;
             button.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-            
+
             // Save selection and redirect to confirmation page
             saveSelectionAndRedirect(number);
         }
@@ -1880,7 +1956,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     document.querySelectorAll('.number-btn.other-selected, .number-btn.current-user-selected').forEach(btn => {
                         btn.classList.remove('other-selected', 'current-user-selected');
                     });
-                    
+
                     // Apply green shading to current user's selections
                     if (data.current_user_selections) {
                         data.current_user_selections.forEach(selection => {
@@ -1890,7 +1966,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             }
                         });
                     }
-                    
+
                     // Apply blue shading to other players' selections
                     if (data.other_selections) {
                         data.other_selections.forEach(selection => {
@@ -1900,12 +1976,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             }
                         });
                     }
+
+                    // Disable buttons for other players' selections to prevent selection
+                    if (data.other_selections) {
+                        data.other_selections.forEach(selection => {
+                            const button = document.querySelector(`.number-btn:nth-child(${selection.selected_number})`);
+                            if (button && !button.classList.contains('current-user-selected')) {
+                                button.disabled = true;
+                                button.style.pointerEvents = 'none';
+                                button.style.cursor = 'not-allowed';
+                            }
+                        });
+                    }
+
+                    // Ensure current user's selections are enabled
+                    if (data.current_user_selections) {
+                        data.current_user_selections.forEach(selection => {
+                            const button = document.querySelector(`.number-btn:nth-child(${selection.selected_number})`);
+                            if (button) {
+                                button.disabled = false;
+                                button.style.pointerEvents = '';
+                                button.style.cursor = '';
+                            }
+                        });
+                    }
                 }
             })
             .catch(error => {
                 console.error('Error loading selections:', error);
             });
-            
+
             // Load confirmed cards for permanent shading
             loadConfirmedCardsForShading();
         }
@@ -2026,7 +2126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 return;
             }
             
-            fetch('config/game_manager.php', {
+            fetch('game-status.php', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
@@ -2087,9 +2187,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             
             // Load other players' selections immediately
             loadOtherSelections();
-            
-            // Refresh other players' selections every 3 seconds
-            setInterval(loadOtherSelections, 3000);
+
+            // Refresh other players' selections every 1 second for immediate feedback
+            setInterval(loadOtherSelections, 1000);
             
             // Refresh confirmed cards every 5 seconds
             setInterval(loadConfirmedCardsForShading, 5000);
@@ -2216,3 +2316,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     </script>
 </body>
 </html>
+

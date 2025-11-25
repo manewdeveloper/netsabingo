@@ -1,14 +1,32 @@
 <?php
+session_start();
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
+require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 
+if (!isLoggedIn()) {
+    header('Location: login.php');
+    exit();
+}
+
 // Get current user data
+$debugJoin = isset($_GET['debug']);
+
 $currentUser = getCurrentUser();
 $userWallet = null;
 $balance = 0.00;
 if ($currentUser) {
     $userWallet = getUserWallet($currentUser['id']);
     $balance = $userWallet ? $userWallet['balance'] : 0.00;
+}
+
+// Safe display values for guests and logged-in users
+$displayName = 'Guest';
+$userInitials = 'U';
+if (!empty($currentUser['username'])) {
+    $displayName = htmlspecialchars($currentUser['username']);
+    $userInitials = strtoupper(substr($currentUser['username'], 0, 2));
 }
 
 // Get selected game from URL parameter
@@ -24,40 +42,59 @@ function calculatePossibleWin(int $currentPlayers, int $maxPlayers, float $stake
 
 // Handle form submission
 if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['join_game'])) {
-    $gameId = (int)$_POST['game_id'];
-    $stakeAmount = (float)$_POST['stake_amount'];
-    $possibleWin = (float)$_POST['possible_win'];
-    
-    // Check current timer status
-    $timer = getSynchronizedTimer($gameId);
-    
-    // Get actual remaining time from current countdown
-    $actualRemainingTime = max(1, $timer['time_remaining']); // At least 1 second
-    
-    // Create a proper timer for this user's game using ACTUAL remaining time
-    // Delete old continuous countdown rounds
-    $conn->query("DELETE FROM game_rounds WHERE game_id = $gameId AND status IN ('scheduled', 'ready')");
-    
-    // Create new round with ACTUAL remaining time (not 50 seconds)
-    $startTime = date('Y-m-d H:i:s', strtotime("+{$actualRemainingTime} seconds"));
-    $stmt = $conn->prepare("INSERT INTO game_rounds (game_id, status, scheduled_start_at, created_at) VALUES (?, 'scheduled', ?, NOW())");
-    $stmt->bind_param("is", $gameId, $startTime);
-    $stmt->execute();
-    
-    error_log("Created game timer with ACTUAL remaining time: {$actualRemainingTime} seconds for game $gameId");
-    
-    // Store in session for other pages
-    $_SESSION['current_game'] = [
-        'game_id' => $gameId,
-        'stake_amount' => $stakeAmount,
-        'possible_win' => $possibleWin,
-        'joined_at' => time(),
-        'time_remaining' => $actualRemainingTime, // Use actual remaining time
-        'timer_target_time' => time() + $actualRemainingTime // Target time based on actual countdown
-    ];
-    
-    header("Location: select-card.php?game=$gameId");
-    exit();
+    try {
+        $gameId = (int)$_POST['game_id'];
+        $stakeAmount = (float)$_POST['stake_amount'];
+        $possibleWin = (float)$_POST['possible_win'];
+        
+        // Check current timer status
+        $timer = getSynchronizedTimer($gameId);
+        
+        if (!$timer || !isset($timer['time_remaining'])) {
+            throw new RuntimeException('Timer data unavailable for game ' . $gameId);
+        }
+        
+        // Get actual remaining time from current countdown
+        $actualRemainingTime = max(1, (int)$timer['time_remaining']); // At least 1 second
+        
+        // Create a proper timer for this user's game using ACTUAL remaining time
+        // Delete old continuous countdown rounds
+        $conn->query("DELETE FROM game_rounds WHERE game_id = $gameId AND status IN ('scheduled', 'ready')");
+        
+        // Create new round with ACTUAL remaining time (not 50 seconds)
+        $startTime = date('Y-m-d H:i:s', strtotime("+{$actualRemainingTime} seconds"));
+        $roundNumber = getNextRoundNumber($gameId);
+        $stmt = $conn->prepare("INSERT INTO game_rounds (game_id, round_number, status, scheduled_start_at, created_at) VALUES (?, ?, 'scheduled', ?, NOW())");
+        $stmt->bind_param("iis", $gameId, $roundNumber, $startTime);
+        $stmt->execute();
+        
+        error_log("Created game timer with ACTUAL remaining time: {$actualRemainingTime} seconds for game $gameId");
+        
+        // Store in session for other pages
+        $_SESSION['current_game'] = [
+            'game_id' => $gameId,
+            'stake_amount' => $stakeAmount,
+            'possible_win' => $possibleWin,
+            'joined_at' => time(),
+            'time_remaining' => $actualRemainingTime, // Use actual remaining time
+            'timer_target_time' => time() + $actualRemainingTime // Target time based on actual countdown
+        ];
+        
+        header("Location: select-card.php?game=$gameId");
+        exit();
+    } catch (Throwable $joinError) {
+        error_log('Join game error: ' . $joinError->getMessage() . ' at ' . $joinError->getFile() . ':' . $joinError->getLine());
+        http_response_code(500);
+        if ($debugJoin) {
+            echo "Join Game Debug Error:\n";
+            echo $joinError->getMessage() . "\n";
+            echo 'File: ' . $joinError->getFile() . ':' . $joinError->getLine() . "\n";
+            echo $joinError->getTraceAsString();
+        } else {
+            echo "We couldn't join the game right now. Please try again in a moment or contact support.";
+        }
+        exit();
+    }
 }
 
 // Get active games from database
@@ -73,12 +110,13 @@ foreach ($activeGames as $game) {
     // Use ticket_price from database (the actual field name)
     $stakeAmount = $game['ticket_price'] ?? 0;
     
-    // Calculate possible win based on minimum 1 player (80% of stake amount)
+    // Calculate possible win based on actual player count (80% of total pot)
     $playerCount = $timer['player_count'];
     $maxPlayers = $game['max_players'] ?? 100;
-    // Calculate: 80% of stake amount (minimum 1 player assumption)
-    $totalPot = max(1, $playerCount) * $stakeAmount; // Minimum 1 player
-    $possibleWin = $totalPot * 0.8;
+    // Calculate: 80% of total pot (playerCount * stakeAmount)
+    // If no players yet, show minimum (1 player * stakeAmount * 0.8)
+    $totalPot = max(1, $playerCount) * $stakeAmount; // Minimum 1 player for display
+    $possibleWin = $totalPot * 0.8; // 80% goes to winner, 20% is fee
     
     // Determine countdown display
     $countdownDisplay = 'Waiting';
@@ -1077,10 +1115,9 @@ usort($stakeTiers, function($a, $b) {
                 <div class="profile-dropdown">
                     <button class="profile-btn" onclick="toggleProfile()">
                         <div class="user-avatar">
-                            <?php echo strtoupper(substr($currentUser['username'] ?? 'U', 0, 2)); ?>
+                            <?= $userInitials ?>
                         </div>
-                        <span><?php echo htmlspecialchars($currentUser['username'] ?? 'cheream1'); ?></span>
-                        <i class="fas fa-chevron-down"></i>
+                        <span><?= $displayName ?></span>
                     </button>
                     
                     <div id="profileMenu" class="profile-menu">
@@ -1116,7 +1153,7 @@ usort($stakeTiers, function($a, $b) {
             </button>
             <button class="mobile-profile-btn" onclick="goToProfile()" aria-label="Profile">
                 <div class="mobile-user-avatar">
-                    <?php echo strtoupper(substr($currentUser['username'] ?? 'U', 0, 2)); ?>
+                    <?= $userInitials ?>
                 </div>
             </button>
         </div>
@@ -1145,6 +1182,10 @@ usort($stakeTiers, function($a, $b) {
         <a href="#" class="drawer-menu-item">
             <i class="fas fa-user-shield"></i>
             <span>Change moderator</span>
+        </a>
+        <a href="referrals.php" class="drawer-menu-item">
+            <i class="fas fa-gift"></i>
+            <span>Referrals</span>
         </a>
         <a href="#" class="drawer-menu-item">
             <i class="fas fa-cog"></i>
@@ -1175,7 +1216,7 @@ usort($stakeTiers, function($a, $b) {
                 <!-- Table Rows -->
                 <?php if (!empty($stakeTiers)): ?>
                     <?php foreach ($stakeTiers as $stake): ?>
-                        <div class="table-row" data-game-id="<?php echo $stake['id']; ?>" data-max-players="<?php echo $stake['max_players']; ?>">
+                        <div class="table-row" data-game-id="<?php echo $stake['id']; ?>" data-max-players="<?php echo $stake['max_players']; ?>" data-stake-amount="<?php echo $stake['stake_amount']; ?>">
                             <div class="table-cell">
                                 <span class="stake-amount"><?php echo number_format($stake['stake_amount'], 2); ?> birr</span>
                             </div>
@@ -1258,12 +1299,13 @@ usort($stakeTiers, function($a, $b) {
 
     <script>
         // Game status management
+        const GAME_STATUS_ENDPOINT = 'game-status.php';
         const gameTimers = {};
         const gameStatuses = {};
 
         // Update game status from server
         function updateGameStatus(gameId) {
-            fetch('config/game_manager.php', {
+            fetch(GAME_STATUS_ENDPOINT, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
@@ -1341,9 +1383,10 @@ usort($stakeTiers, function($a, $b) {
             // Update possible win amount
             const possibleWinElement = gameCard.querySelector('.possible-win');
             if (possibleWinElement) {
-                // Calculate possible win: (players * 10) - (players * 3)
-                const possibleWin = data.player_count > 0 ? (data.player_count * 10) - (data.player_count * 3) : 0;
-                possibleWinElement.textContent = `${possibleWin} Birr`;
+                const stakeAmount = parseFloat(gameCard.dataset.stakeAmount);
+                const totalPot = Math.max(1, data.player_count) * stakeAmount;
+                const possibleWin = totalPot * 0.8;
+                possibleWinElement.textContent = `${possibleWin.toFixed(2)} Birr`;
             }
         }
 
@@ -1535,12 +1578,28 @@ usort($stakeTiers, function($a, $b) {
         }
         
         // Update possible win when players join
-        function updatePossibleWin(gameId, playerCount, stakeAmount) {
+        function updatePossibleWin(gameId, playerCount, stakeAmount, gameStatus) {
             const possibleWinElement = document.getElementById(`possible-win-${gameId}`);
             if (possibleWinElement) {
-                const totalPot = playerCount * stakeAmount;
-                const possibleWin = totalPot * 0.8;
+                // Only update if game is not playing (waiting or none status)
+                if (gameStatus === 'playing') {
+                    return; // Don't update once game has started
+                }
+                
+                // Calculate: totalPot = playerCount * stakeAmount, possibleWin = totalPot * 0.8
+                const totalPot = Math.max(1, playerCount) * stakeAmount; // Minimum 1 player
+                const possibleWin = totalPot * 0.8; // 80% to winner, 20% fee
                 possibleWinElement.textContent = possibleWin.toFixed(2) + ' Birr';
+                
+                // Also update the data attribute for the join button
+                const gameRow = document.querySelector(`[data-game-id="${gameId}"]`);
+                if (gameRow) {
+                    const joinBtn = gameRow.querySelector('.join-btn');
+                    if (joinBtn) {
+                        // Update onclick to use new possible win value
+                        joinBtn.setAttribute('onclick', `joinGame(${gameId}, ${stakeAmount}, ${possibleWin})`);
+                    }
+                }
             }
         }
 
@@ -1559,29 +1618,57 @@ usort($stakeTiers, function($a, $b) {
                 }
             });
             
-            // Poll for updates every 5 seconds
+            // Poll for updates every 2 seconds to update possible win in real-time
             setInterval(function() {
                 // Refresh page data to get latest player counts and statuses
-                fetch('config/game_manager.php?ajax_action=get_all_games')
+                fetch(GAME_STATUS_ENDPOINT, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: 'ajax_action=get_all_games&game_id=0' // game_id=0 means get all games
+                })
                     .then(response => response.json())
                     .then(data => {
                         if (data.success && data.games) {
                             data.games.forEach(game => {
-                                updatePossibleWin(game.id, game.player_count, game.stake_amount);
+                                // Get stake amount from the row data attribute
+                                const gameRow = document.querySelector(`[data-game-id="${game.id}"]`);
+                                if (!gameRow) return;
                                 
+                                const stakeAmount = parseFloat(gameRow.dataset.stakeAmount) || game.stake_amount;
+                                
+                                // Update possible win only if game is not playing (waiting or none)
+                                if (game.status !== 'playing') {
+                                    updatePossibleWin(game.id, game.player_count, stakeAmount, game.status);
+                                    
+                                    // Update player count in status badge data attribute
+                                    const statusBadge = gameRow.querySelector('.status-badge');
+                                    if (statusBadge) {
+                                        statusBadge.setAttribute('data-player-count', game.player_count);
+                                    }
+                                }
+
                                 // Update status if changed to playing
                                 if (game.status === 'playing') {
-                                    const statusBadge = document.querySelector(`[data-game-id="${game.id}"]`);
+                                    const statusBadge = gameRow.querySelector('.status-badge');
                                     if (statusBadge && statusBadge.textContent !== 'Playing Now') {
                                         statusBadge.textContent = 'Playing Now';
                                         statusBadge.className = 'status-badge status-playing';
+                                        
+                                        // Disable join button
+                                        const joinBtn = gameRow.querySelector('.join-btn');
+                                        if (joinBtn) {
+                                            joinBtn.disabled = true;
+                                            joinBtn.innerHTML = '<span>Game in Progress</span>';
+                                        }
                                     }
                                 }
                             });
                         }
                     })
                     .catch(error => console.error('Error fetching game updates:', error));
-            }, 5000);
+            }, 2000);
         });
 
         // Keyboard navigation

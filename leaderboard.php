@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 
@@ -308,7 +309,39 @@ if ($currentUser) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NetSa Bingo - Leaderboards</title>
+    <title>NetSa Bingo Leaderboards - Top Ethiopian Bingo Players & Rankings</title>
+
+    <!-- Logo Meta Tag -->
+    <link rel="icon" type="image/png" href="assets/images/logo.png">
+
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="View NetSa Bingo leaderboards and rankings. See top Ethiopian bingo players, weekly winners, and compete for the highest scores. Track your progress and climb the rankings!">
+    <meta name="keywords" content="NetSa Bingo leaderboards, Ethiopian bingo rankings, top bingo players Ethiopia, bingo winners, weekly bingo rankings, bingo player stats, Ethiopian gaming leaderboards, bingo competition">
+    <meta name="author" content="NetSa Bingo">
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English, Amharic">
+    <meta name="geo.region" content="ET">
+    <meta name="geo.country" content="Ethiopia">
+
+    <!-- Open Graph Tags -->
+    <meta property="og:title" content="NetSa Bingo Leaderboards - Top Ethiopian Bingo Players & Rankings">
+    <meta property="og:description" content="View NetSa Bingo leaderboards and rankings. See top Ethiopian bingo players, weekly winners, and compete for the highest scores.">
+    <meta property="og:image" content="https://netsabingo.com/assets/images/logo.png">
+    <meta property="og:url" content="https://netsabingo.com/leaderboard">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="NetSa Bingo">
+    <meta property="og:locale" content="en_US">
+
+    <!-- Twitter Card Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="NetSa Bingo Leaderboards - Top Ethiopian Bingo Players">
+    <meta name="twitter:description" content="View top Ethiopian bingo players and rankings. Compete for the highest scores in NetSa Bingo!">
+    <meta name="twitter:image" content="https://netsabingo.com/assets/images/logo.png">
+
+    <!-- Additional SEO Tags -->
+    <link rel="canonical" href="https://netsabingo.com/leaderboard">
+    <meta name="theme-color" content="#22c55e">
+
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -1440,6 +1473,125 @@ if ($currentUser) {
                 padding: 12px 15px;
             }
         }
+
+        /* Social Media Sharing Styles */
+        .social-sharing-section {
+            padding: 60px 0;
+            background: var(--bg-secondary);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .social-sharing-section h2 {
+            color: var(--text-primary);
+            text-align: center;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 16px;
+        }
+
+        .social-sharing-section > div > p {
+            color: var(--text-secondary);
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 16px;
+        }
+
+        .social-share-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .share-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            padding: 16px 20px;
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            min-width: 80px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .share-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            border-color: var(--accent-green);
+        }
+
+        .share-btn i {
+            font-size: 20px;
+            margin-bottom: 4px;
+        }
+
+        .share-btn.facebook { color: #1877f2; }
+        .share-btn.facebook:hover { background: rgba(24, 119, 242, 0.1); }
+
+        .share-btn.telegram { color: #0088cc; }
+        .share-btn.telegram:hover { background: rgba(0, 136, 204, 0.1); }
+
+        .share-btn.instagram { color: #e4405f; }
+        .share-btn.instagram:hover { background: rgba(228, 64, 95, 0.1); }
+
+        .share-btn.tiktok { color: #000000; }
+        .share-btn.tiktok:hover { background: rgba(0, 0, 0, 0.1); }
+
+        .share-btn.twitter { color: #1da1f2; }
+        .share-btn.twitter:hover { background: rgba(29, 161, 242, 0.1); }
+
+        .share-btn.whatsapp { color: #25d366; }
+        .share-btn.whatsapp:hover { background: rgba(37, 211, 102, 0.1); }
+
+        .share-btn.copy-link { color: var(--accent-green); }
+        .share-btn.copy-link:hover { background: rgba(34, 197, 94, 0.1); }
+
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .social-share-buttons {
+                gap: 12px;
+                padding: 0 20px;
+            }
+
+            .share-btn {
+                padding: 12px 16px;
+                min-width: 70px;
+                font-size: 12px;
+            }
+
+            .share-btn i {
+                font-size: 18px;
+            }
+
+            .share-btn span {
+                font-size: 11px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .social-share-buttons {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 8px;
+            }
+
+            .share-btn {
+                padding: 10px 12px;
+                min-width: auto;
+                flex: 1;
+            }
+
+            .share-btn span {
+                display: none;
+            }
+        }
     </style>
 </head>
 <body>
@@ -1744,6 +1896,57 @@ if ($currentUser) {
         </div>
     </main>
 
+    <!-- Social Media Sharing Section -->
+    <section class="social-sharing-section">
+        <div class="container">
+            <h2>Share NetSa Bingo Leaderboards</h2>
+            <p>Show off your ranking and invite friends to compete!</p>
+            <div class="social-share-buttons">
+                <!-- Facebook -->
+                <button class="share-btn facebook" onclick="shareOnSocial('facebook')" aria-label="Share on Facebook">
+                    <i class="fab fa-facebook-f"></i>
+                    <span>Facebook</span>
+                </button>
+
+                <!-- Telegram -->
+                <button class="share-btn telegram" onclick="shareOnSocial('telegram')" aria-label="Share on Telegram">
+                    <i class="fab fa-telegram"></i>
+                    <span>Telegram</span>
+                </button>
+
+                <!-- Instagram -->
+                <button class="share-btn instagram" onclick="shareOnSocial('instagram')" aria-label="Share on Instagram">
+                    <i class="fab fa-instagram"></i>
+                    <span>Instagram</span>
+                </button>
+
+                <!-- TikTok -->
+                <button class="share-btn tiktok" onclick="shareOnSocial('tiktok')" aria-label="Share on TikTok">
+                    <i class="fab fa-tiktok"></i>
+                    <span>TikTok</span>
+                </button>
+
+                <!-- Twitter/X -->
+                <button class="share-btn twitter" onclick="shareOnSocial('twitter')" aria-label="Share on Twitter">
+                    <i class="fab fa-twitter"></i>
+                    <span>Twitter</span>
+                </button>
+
+                <!-- WhatsApp -->
+                <button class="share-btn whatsapp" onclick="shareOnSocial('whatsapp')" aria-label="Share on WhatsApp">
+                    <i class="fab fa-whatsapp"></i>
+                    <span>WhatsApp</span>
+                </button>
+
+                <!-- Copy Link -->
+                <button class="share-btn copy-link" onclick="copyShareLink()" aria-label="Copy link">
+                    <i class="fas fa-link"></i>
+                    <span>Copy Link</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
     <!-- Mobile Bottom Navigation - Same as betamount.php -->
     <nav class="mobile-bottom-nav" role="navigation" aria-label="Mobile navigation">
         <!-- Home -->
@@ -1773,6 +1976,145 @@ if ($currentUser) {
     </nav>
 
     <script>
+        // Social Media Sharing Functions
+        function shareOnSocial(platform) {
+            const url = encodeURIComponent(window.location.href);
+            const title = encodeURIComponent('Check out the NetSa Bingo Leaderboards - Can you top the rankings?');
+            const description = encodeURIComponent('Join NetSa Bingo and compete with players across Ethiopia. See who\'s winning big!');
+
+            let shareUrl = '';
+
+            switch(platform) {
+                case 'facebook':
+                    shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${url}`;
+                    break;
+                case 'telegram':
+                    shareUrl = `https://t.me/share/url?url=${url}&text=${title}`;
+                    break;
+                case 'instagram':
+                    copyShareLink();
+                    alert('Instagram link copied! You can now paste it in your Instagram story or post.');
+                    return;
+                case 'tiktok':
+                    copyShareLink();
+                    alert('Link copied! You can now share it on TikTok.');
+                    return;
+                case 'twitter':
+                    shareUrl = `https://twitter.com/intent/tweet?url=${url}&text=${title}&hashtags=NetSaBingo,Leaderboard,Ethiopia`;
+                    break;
+                case 'whatsapp':
+                    shareUrl = `https://wa.me/?text=${title}%20${url}`;
+                    break;
+            }
+
+            if (shareUrl) {
+                window.open(shareUrl, '_blank', 'width=600,height=400');
+            }
+        }
+
+        function copyShareLink() {
+            const url = window.location.href;
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(url).then(() => {
+                    showShareToast('Link copied to clipboard!');
+                }).catch(() => {
+                    fallbackCopyTextToClipboard(url);
+                });
+            } else {
+                fallbackCopyTextToClipboard(url);
+            }
+        }
+
+        function fallbackCopyTextToClipboard(text) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-999999px';
+            textArea.style.top = '-999999px';
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+
+            try {
+                document.execCommand('copy');
+                showShareToast('Link copied to clipboard!');
+            } catch (err) {
+                showShareToast('Failed to copy link. Please copy manually: ' + text);
+            }
+
+            document.body.removeChild(textArea);
+        }
+
+        function showShareToast(message) {
+            const existingToast = document.getElementById('shareToast');
+            if (existingToast) {
+                existingToast.remove();
+            }
+
+            const toast = document.createElement('div');
+            toast.id = 'shareToast';
+            toast.innerHTML = `
+                <div class="share-toast-content">
+                    <i class="fas fa-check-circle"></i>
+                    <span>${message}</span>
+                </div>
+            `;
+
+            toast.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: rgba(34, 197, 94, 0.95);
+                color: white;
+                padding: 12px 20px;
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+                z-index: 10000;
+                font-size: 14px;
+                backdrop-filter: blur(10px);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                animation: slideInRight 0.3s ease-out;
+            `;
+
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes slideInRight {
+                    from { transform: translateX(100%); opacity: 0; }
+                    to { transform: translateX(0); opacity: 1; }
+                }
+                .share-toast-content {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                }
+                .share-toast-content i {
+                    font-size: 16px;
+                }
+            `;
+            document.head.appendChild(style);
+
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+                if (toast.parentNode) {
+                    toast.style.animation = 'slideOutRight 0.3s ease-in forwards';
+                    setTimeout(() => {
+                        if (toast.parentNode) {
+                            toast.parentNode.removeChild(toast);
+                        }
+                    }, 300);
+                }
+            }, 3000);
+
+            style.textContent += `
+                @keyframes slideOutRight {
+                    from { transform: translateX(0); opacity: 1; }
+                    to { transform: translateX(100%); opacity: 0; }
+                }
+            `;
+        }
+
         // Tab switching functionality
         function switchTab(tabName) {
             // Remove active class from all tabs and buttons

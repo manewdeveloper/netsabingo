@@ -1,6 +1,8 @@
 <?php
 // Enhanced confirmation system
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
+require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 require_once 'config/confirm_card_functions.php';
 require_once 'config/card_functions.php';
@@ -96,13 +98,28 @@ $possibleWin = $currentGame['possible_win'];
 // Get selected number from URL
 $selectedNumber = isset($_GET['number']) ? (int)$_GET['number'] : null;
 
-// Get synchronized timer data
-$timer = getSynchronizedTimer($gameId);
-$remainingSeconds = $timer['time_remaining'];
+// Use timer data carried over from select-card.php to keep countdown in sync
+$timerTarget = $currentGame['timer_target_time'] ?? null;
+$confirmTarget = $currentGame['confirm_timer_target_time'] ?? null;
 
-// Add 5-second grace period for network latency
-$gracePeriod = 5;
-$effectiveTime = $remainingSeconds + $gracePeriod;
+if ($confirmTarget) {
+    $remainingSeconds = max(0, $confirmTarget - time());
+} elseif ($timerTarget) {
+    $remainingSeconds = max(0, $timerTarget - time());
+} else {
+    $remainingSeconds = isset($_GET['time']) ? (int)$_GET['time'] : 45;
+}
+
+// Fall back to live timer data to avoid drifting out of sync
+$timer = getSynchronizedTimer($gameId);
+if (isset($timer['time_remaining'])) {
+    $remainingSeconds = min($remainingSeconds, max(0, (int)$timer['time_remaining']));
+}
+
+// Persist confirmation timer target so reloads keep same countdown
+if (!isset($_SESSION['current_game']['confirm_timer_target_time'])) {
+    $_SESSION['current_game']['confirm_timer_target_time'] = time() + $remainingSeconds;
+}
 
 // Check if time has expired with enhanced messaging
 if ($remainingSeconds <= 0) {
@@ -193,11 +210,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             
             if ($currentTimeRemaining > 0) {
                 // Time still remains - redirect back to select-card page to allow more selections
+                unset($_SESSION['current_game']['confirm_timer_target_time'], $_SESSION['current_game']['last_confirm_time_left']);
                 header("Location: select-card.php?confirmed=$selectedNumber");
                 exit();
             } else {
                 // Time expired - redirect to game page
                 $_SESSION['current_game']['selected_number'] = $selectedNumber;
+                unset($_SESSION['current_game']['confirm_timer_target_time'], $_SESSION['current_game']['last_confirm_time_left']);
                 header("Location: game.php?selected=$selectedNumber");
                 exit();
             }
@@ -448,12 +467,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             padding: 40px 20px;
         }
 
-        /* Confirmation Container */
+        /* Confirmation Container - Desktop */
         .confirmation-container {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 30px;
             margin-bottom: 30px;
+            align-items: start;
+        }
+
+        @media (max-width: 768px) {
+            .confirmation-container {
+                display: flex;
+                flex-direction: column;
+                gap: 20px;
+            }
         }
 
         /* Enhanced Timer Section */
@@ -859,9 +887,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             padding: 0 5px;
         }
 
-        /* Responsive Design */
+        /* Card preview & bingo grid - Desktop */
+        .confirm-container {
+            position: relative;
+            margin: 0 auto;
+            width: 400px;
+            padding: 30px;
+            background: linear-gradient(135deg, #7b8a9e, #8b9aae);
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+
         @media (max-width: 768px) {
             .confirm-container {
+                width: 314px;
+                padding: 24px;
+            }
+        }
+
+        .card-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .card-header h2 {
+            font-size: 24px;
+            font-weight: 700;
+            color: white;
+            margin: 0;
+        }
+
+        .bingo-letters {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .bingo-letter {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 700;
+            color: white;
+        }
+
+        .bingo-letter.b { background: #22c55e; }
+        .bingo-letter.i { background: #fbbf24; color: #000; }
+        .bingo-letter.n { background: #ef4444; }
+        .bingo-letter.g { background: #22c55e; }
+        .bingo-letter.o { background: #3b82f6; }
+
+        @media (max-width: 768px) {
+            .bingo-letter.b { background: #2d5f7e; }
+            .bingo-letter.i { background: #f59e0b; }
+            .bingo-letter.n { background: #ef4444; }
+            .bingo-letter.g { background: #22c55e; }
+            .bingo-letter.o { background: #ef4444; }
+        }
+
+        .bingo-card {
+            background: white;
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 20px;
+        }
+
+        .bingo-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+
+        .bingo-cell {
+            aspect-ratio: 1;
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: 600;
+            color: #1f2937;
+        }
+
+        .bingo-cell.free {
+            background: #3b82f6;
+            color: white;
+            font-size: 14px;
+            border-color: #3b82f6;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .confirmation-container {
                 grid-template-columns: 1fr;
                 gap: 20px;
             }
@@ -887,9 +1011,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
         }
 
         /* Hide mobile elements on desktop by default */
-        .mobile-header,
-        .mobile-bottom-nav {
-            display: none;
+        @media (min-width: 769px) {
+            .mobile-header,
+            .mobile-bottom-nav,
+            .side-drawer,
+            .drawer-overlay {
+                display: none !important;
+            }
         }
 
         /* Mobile Responsive */
@@ -1174,7 +1302,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
                 padding: 0;
             }
 
-            /* Page Title */
+            /* Page Title - Mobile only */
             .page-title {
                 font-size: 18px;
                 font-weight: 400;
@@ -1183,11 +1311,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
                 padding: 24px 20px;
                 margin: 0;
             }
+        }
 
-            /* Timer Container */
-            .timer-container {
+        /* Desktop: Hide page title and show timer */
+        @media (min-width: 769px) {
+            .page-title {
                 display: none;
             }
+            
+            .timer-container {
+                display: block;
+            }
+            
+            .confirmation-container {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr;
+                gap: 30px;
+                align-items: start;
+            }
+        }
 
             /* Confirm Container */
             .confirm-container {
@@ -1273,7 +1415,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
                 border-color: #3b82f6;
             }
 
-            /* Action Buttons */
+            /* Action Buttons - Mobile */
             .button-group {
                 display: flex;
                 gap: 12px;
@@ -1312,15 +1454,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             .btn-confirm:hover {
                 background: #2563eb;
             }
+        }
 
-            /* Terms Checkbox */
-            .terms-container {
-                display: none;
+        /* Desktop Button Styles */
+        @media (min-width: 769px) {
+            .button-group {
+                display: flex;
+                gap: 16px;
+                margin-top: 30px;
+            }
+
+            .btn {
+                flex: 1;
+                padding: 16px 24px;
+                border-radius: 10px;
+                font-size: 16px;
+                font-weight: 600;
+                border: none;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                transition: all 0.3s ease;
+            }
+
+            .btn-cancel {
+                background: white;
+                color: #1a202c;
+                border: 2px solid #e2e8f0;
+            }
+
+            .btn-cancel:hover {
+                background: #f1f5f9;
+                transform: translateY(-2px);
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            }
+
+            .btn-confirm {
+                background: white;
+                color: #1a202c;
+                border: 2px solid #e2e8f0;
+            }
+
+            .btn-confirm:hover {
+                background: #f1f5f9;
+                transform: translateY(-2px);
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
             }
         }
 
         @media (max-width: 480px) {
-            .mobile-nav-text {
+        .mobile-nav-text {
                 font-size: 10px;
             }
             
@@ -1331,6 +1516,240 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             
             .mobile-nav-icon {
                 font-size: 16px;
+            }
+        }
+
+        /* --- Modern confirm layout --- */
+        .confirm-wrapper {
+            max-width: 420px;
+            margin: 0 auto;
+            padding: 32px 24px 36px;
+            background: linear-gradient(180deg, #1b2c46, #0d1830);
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .confirm-top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .balance-pill {
+            background: rgba(255,255,255,0.08);
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 14px;
+            color: rgba(255,255,255,0.85);
+        }
+
+        .timer-box {
+            text-align: right;
+        }
+
+        .timer-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .digital-timer {
+            font-family: 'Courier New', monospace;
+            font-size: 34px;
+            font-weight: 700;
+            color: #22c55e;
+            letter-spacing: 4px;
+            margin: 4px 0 0;
+        }
+
+        .timer-seconds {
+            font-size: 13px;
+            color: rgba(255,255,255,0.6);
+        }
+
+        .confirm-title {
+            text-align: center;
+            font-size: 18px;
+            font-weight: 600;
+            color: rgba(255,255,255,0.9);
+            margin-bottom: 18px;
+        }
+
+        .stake-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .stake-chip,
+        .win-chip,
+        .fee-chip {
+            background: rgba(255,255,255,0.08);
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 13px;
+            font-weight: 600;
+            color: rgba(255,255,255,0.85);
+        }
+
+        .win-chip {
+            color: #16c784;
+        }
+
+        .fee-chip {
+            color: #ef4444;
+        }
+
+        .card-number-pill {
+            text-align: center;
+            font-size: 16px;
+            font-weight: 600;
+            color: white;
+            margin-bottom: 16px;
+        }
+
+        .card-shell {
+            background: linear-gradient(180deg, #5d6e8d, #7c8dab);
+            border-radius: 22px;
+            padding: 26px 22px 30px;
+            text-align: center;
+        }
+
+        .bingo-letters {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .bingo-letter {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            color: white;
+        }
+
+        .bingo-letter.b { background: #22c55e; }
+        .bingo-letter.i { background: #f4b400; color: #0f172a; }
+        .bingo-letter.n { background: #ef4444; }
+        .bingo-letter.g { background: #10b981; }
+        .bingo-letter.o { background: #3b82f6; }
+
+        .bingo-card {
+            background: white;
+            border-radius: 14px;
+            padding: 14px;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06);
+        }
+
+        .bingo-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+
+        .bingo-cell {
+            aspect-ratio: 1;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            font-weight: 600;
+            color: #1e293b;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .bingo-cell.free {
+            background: #1e3a8a;
+            color: white;
+            border-color: #1e3a8a;
+            font-size: 13px;
+        }
+
+        .confirm-actions {
+            display: flex;
+            gap: 14px;
+            margin-top: 26px;
+        }
+
+        .confirm-btn {
+            flex: 1;
+            padding: 14px 16px;
+            border-radius: 12px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .confirm-btn:focus-visible {
+            outline: 3px solid rgba(34,197,94,0.5);
+            outline-offset: 2px;
+        }
+
+        .btn-cancel {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+
+        .btn-confirm {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: white;
+            border: none;
+            box-shadow: 0 12px 24px rgba(22,163,74,0.35);
+        }
+
+        .confirm-btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .confirmed-cards-section {
+            margin-top: 30px;
+        }
+
+        .confirmed-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 12px;
+        }
+
+        .mini-card {
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 12px;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        @media (max-width: 600px) {
+            .confirm-wrapper {
+                padding: 28px 18px 34px;
+                border-radius: 20px;
+            }
+
+            .digital-timer {
+                font-size: 28px;
+            }
+
+            .confirm-actions {
+                flex-direction: column;
             }
         }
     </style>
@@ -1384,12 +1803,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
         </nav>
     </header>
 
-    <!-- Mobile Header -->
+     <!-- Mobile Header -->
     <div class="mobile-header">
         <!-- Left Side -->
         <div class="mobile-header-left">
-            <button class="hamburger-btn" onclick="window.history.back()" aria-label="Go back">
-                <i class="fas fa-arrow-left"></i>
+            <button class="hamburger-btn" onclick="toggleDrawer()" aria-label="Open menu">
+                <i class="fas fa-bars"></i>
             </button>
             <div class="mobile-balance-display">ETB <?php echo number_format($balance, 2); ?></div>
         </div>
@@ -1410,7 +1829,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
     <!-- Side Drawer Menu -->
     <div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer()"></div>
     <div class="side-drawer" id="sideDrawer">
-        <a href="home.php" class="drawer-menu-item">
+        <a href="home.php" class="drawer-menu-item active">
             <i class="fas fa-th-large"></i>
             <span>Dashboard</span>
         </a>
@@ -1422,7 +1841,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             <i class="fas fa-history"></i>
             <span>History</span>
         </a>
-        <a href="#" class="drawer-menu-item active">
+        <a href="#" class="drawer-menu-item">
             <i class="fas fa-question-circle"></i>
             <span>help</span>
         </a>
@@ -1443,69 +1862,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
 
     <!-- Main Content -->
     <main>
-        <!-- Digital Timer -->
-        <div class="timer-container">
-            <div class="timer-title">Time Remaining</div>
-            <div class="digital-timer" id="digitalTimer">00:50</div>
-            <div class="timer-seconds" id="timerSeconds">50 seconds</div>
-        </div>
-
-        <?php if (count($userConfirmedCards) > 0): ?>
-        <!-- Previously Confirmed Cards -->
-        <div class="confirmed-cards-section">
-            <h2 class="section-subtitle">Your Confirmed Cards (<?php echo count($userConfirmedCards); ?>)</h2>
-            <div class="confirmed-cards-grid">
-                <?php foreach ($userConfirmedCards as $confirmedCard): ?>
-                <div class="mini-card">
-                    <div class="mini-card-header">
-                        <span class="mini-card-number">Card #<?php echo $confirmedCard['selected_number']; ?></span>
-                        <span class="mini-card-price">ETB <?php echo number_format($confirmedCard['card_price'], 2); ?></span>
-                    </div>
-                    <div class="mini-bingo-grid">
-                        <?php 
-                        $miniCardData = $confirmedCard['card_data'];
-                        foreach (['B', 'I', 'N', 'G', 'O'] as $letter): 
-                            for ($row = 0; $row < 5; $row++): 
-                        ?>
-                            <div class="mini-bingo-cell <?php echo $miniCardData[$letter][$row] === 'FREE' ? 'free' : ''; ?>">
-                                <?php echo $miniCardData[$letter][$row] === 'FREE' ? 'F' : $miniCardData[$letter][$row]; ?>
-                            </div>
-                        <?php 
-                            endfor;
-                        endforeach; 
-                        ?>
-                    </div>
+        <div class="confirm-wrapper">
+            <div class="confirm-top-row">
+                <div class="balance-pill">
+                    Balance: ETB <?php echo number_format($balance, 2); ?>
                 </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-        <?php endif; ?>
-
-        <h1 class="page-title">Please Conform Your card No.</h1>
-        
-        <!-- Card Preview Section -->
-        <div class="confirm-container">
-            <div class="card-header">
-                <h2>Card No. <?php echo $selectedNumber; ?></h2>
+                <div class="timer-box">
+                    <div class="timer-label">Time left</div>
+                    <div class="digital-timer" id="digitalTimer">00:00</div>
+                    <div class="timer-seconds" id="timerSeconds">0 seconds</div>
+                </div>
             </div>
 
-            <div class="bingo-letters">
-                <div class="bingo-letter b">B</div>
-                <div class="bingo-letter i">I</div>
-                <div class="bingo-letter n">N</div>
-                <div class="bingo-letter g">G</div>
-                <div class="bingo-letter o">O</div>
+            <p class="confirm-title">Please Confirm Your Card No.</p>
+
+            <div class="stake-row">
+                <span class="stake-chip">Stake: <?php echo number_format($cardPrice, 2); ?> birr</span>
+                <span class="win-chip">Possible win: <?php echo number_format($possibleWin, 2); ?> birr</span>
+                <span class="fee-chip">- <?php echo number_format($cardPrice, 2); ?> birr confirm</span>
             </div>
 
-            <div class="bingo-card">
-                <div class="bingo-grid">
-                    <?php foreach (['B', 'I', 'N', 'G', 'O'] as $letter): ?>
-                        <?php for ($row = 0; $row < 5; $row++): ?>
-                            <div class="bingo-cell <?php echo $cardData[$letter][$row] === 'FREE' ? 'free' : ''; ?>">
-                                <?php echo $cardData[$letter][$row] === 'FREE' ? 'F' : $cardData[$letter][$row]; ?>
-                            </div>
-                        <?php endfor; ?>
-                    <?php endforeach; ?>
+            <div class="card-number-pill">Card No. <?php echo $selectedNumber; ?></div>
+
+            <div class="card-shell">
+                <div class="bingo-letters">
+                    <div class="bingo-letter b">B</div>
+                    <div class="bingo-letter i">I</div>
+                    <div class="bingo-letter n">N</div>
+                    <div class="bingo-letter g">G</div>
+                    <div class="bingo-letter o">O</div>
+                </div>
+
+                <div class="bingo-card">
+                    <div class="bingo-grid">
+                        <?php foreach (['B', 'I', 'N', 'G', 'O'] as $letter): ?>
+                            <?php for ($row = 0; $row < 5; $row++): ?>
+                                <div class="bingo-cell <?php echo $cardData[$letter][$row] === 'FREE' ? 'free' : ''; ?>">
+                                    <?php echo $cardData[$letter][$row] === 'FREE' ? 'F' : $cardData[$letter][$row]; ?>
+                                </div>
+                            <?php endfor; ?>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </div>
 
@@ -1517,17 +1914,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             <?php endif; ?>
 
             <form method="POST" class="confirmation-form">
-                <div class="button-group">
-                    <button type="button" class="btn btn-cancel" onclick="goBack()">
+                <div class="confirm-actions">
+                    <button type="button" class="confirm-btn btn-cancel" onclick="goBack()">
                         <i class="fas fa-arrow-left"></i>
                         Go back
                     </button>
-                    <button type="submit" name="confirm_card" class="btn btn-confirm">
-                        <i class="fas fa-arrow-right"></i>
-                        conform
+                    <button type="submit" name="confirm_card" class="confirm-btn btn-confirm">
+                        <i class="fas fa-check"></i>
+                        Confirm
                     </button>
                 </div>
             </form>
+
+            <?php if (count($userConfirmedCards) > 0): ?>
+                <div class="confirmed-cards-section">
+                    <h2 class="section-subtitle">Your Confirmed Cards (<?php echo count($userConfirmedCards); ?>)</h2>
+                    <div class="confirmed-cards-grid">
+                        <?php foreach ($userConfirmedCards as $confirmedCard): ?>
+                            <div class="mini-card">
+                                <div class="mini-card-number">Card #<?php echo $confirmedCard['selected_number']; ?></div>
+                                <div class="mini-card-price">ETB <?php echo number_format($confirmedCard['card_price'], 2); ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
         </div>
     </main>
 
@@ -1577,19 +1988,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
         }
 
         // Digital Countdown Timer - using time from select-card page
-        let timeLeft = <?php echo $remainingSeconds; ?>; // Time from select-card page
+        let timeLeft = Math.max(0, <?php echo $remainingSeconds; ?>);
         const timerElement = document.getElementById('digitalTimer');
         const secondsElement = document.getElementById('timerSeconds');
-        const gameUrl = 'game.php?game=<?php echo $gameId; ?>&stake=<?php echo $cardPrice; ?>&possiblewin=<?php echo $possibleWin; ?>&selected=<?php echo $selectedNumber; ?>';
-        
-        console.log('Timer initialized with:', timeLeft, 'seconds');
+        let timerInterval = null;
         
         function updateTimer() {
-            console.log('Updating timer, timeLeft:', timeLeft);
+            if (!timerElement || !secondsElement) {
+                clearInterval(timerInterval);
+                return;
+            }
             
-            // Check if time has reached zero BEFORE displaying
             if (timeLeft <= 0) {
-                console.log('Time reached zero, stopping timer and redirecting');
                 clearInterval(timerInterval);
                 autoRedirectToGame();
                 return;
@@ -1597,13 +2007,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
             
             const minutes = Math.floor(timeLeft / 60);
             const seconds = timeLeft % 60;
-            
-            // Format as MM:SS with leading zeros
-            const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-            timerElement.textContent = timeString;
+            timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
             secondsElement.textContent = `${timeLeft} seconds`;
             
-            // Add warning classes based on time remaining
             if (timeLeft <= 10) {
                 timerElement.classList.add('timer-danger');
                 timerElement.classList.remove('timer-warning');
@@ -1614,28 +2020,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
                 timerElement.classList.remove('timer-warning', 'timer-danger');
             }
             
-            // Decrement AFTER displaying and checking
             timeLeft--;
         }
         
         function autoRedirectToGame() {
-            console.log('Auto-redirecting to select-card page (time expired)');
-            // Show time expired message
-            timerElement.textContent = '00:00';
-            secondsElement.textContent = 'Time expired! Redirecting...';
-            timerElement.classList.add('timer-danger');
+            if (timerElement && secondsElement) {
+                timerElement.textContent = '00:00';
+                secondsElement.textContent = 'Time expired! Redirecting...';
+                timerElement.classList.add('timer-danger');
+            }
             
-            // Redirect to select-card page which will handle the game starting animation
             setTimeout(() => {
-                console.log('Redirecting to select-card page');
                 window.location.href = 'select-card.php';
-            }, 1000);
+            }, 1200);
         }
         
-        // Start the timer
-        console.log('Starting timer...');
-        const timerInterval = setInterval(updateTimer, 1000);
-        updateTimer(); // Initial call
+        if (timerElement && secondsElement) {
+            updateTimer();
+            timerInterval = setInterval(updateTimer, 1000);
+        }
         
         function goBack() {
             clearInterval(timerInterval); // Stop timer when leaving
@@ -1643,52 +2046,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
         }
 
         // Form validation - confirm card and redirect back to select-card if time remains
-        document.querySelector('.confirmation-form').addEventListener('submit', function(e) {
-            console.log('Form submitted');
-            clearInterval(timerInterval); // Stop timer when confirming
-            
-            console.log('User confirmed card, form will submit');
-            // Form will submit and redirect back to select-card page via PHP (if time remains)
-        });
-        
-        // Prevent any automatic form submission or redirects
-        document.addEventListener('DOMContentLoaded', function() {
-            console.log('Page loaded, timer should be running');
-            
-            // Make sure no form auto-submits
-            const form = document.querySelector('.confirmation-form');
-            if (form) {
-                console.log('Form found, preventing auto-submit');
-                // Add extra safeguard against auto-submission
-                form.addEventListener('submit', function(e) {
-                    console.log('Form submit event triggered');
-                    // Only allow submission if user actually clicked the button
-                    if (!e.submitter || e.submitter.name !== 'confirm_card') {
-                        console.log('Blocking automatic form submission');
-                        e.preventDefault();
-                        return false;
-                    }
-                });
-            }
-            
-            // Prevent any automatic redirects
-            let redirectCount = 0;
-            const originalLocationAssign = window.location.assign;
-            const originalLocationReplace = window.location.replace;
-            const originalLocationHref = window.location.href;
-            
-            window.location.assign = function(url) {
-                redirectCount++;
-                console.log('Redirect attempt #' + redirectCount + ' to:', url);
-                if (redirectCount > 1) {
-                    console.log('Blocking multiple automatic redirects');
-                    return;
+        const confirmationForm = document.querySelector('.confirmation-form');
+        if (confirmationForm) {
+            confirmationForm.addEventListener('submit', function(e) {
+                clearInterval(timerInterval);
+                if (!e.submitter || e.submitter.name !== 'confirm_card') {
+                    e.preventDefault();
                 }
-                return originalLocationAssign.call(this, url);
-            };
-            
-            console.log('Redirect safeguards installed');
-        });
+            });
+        }
     </script>
 
     
@@ -1696,7 +2062,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
     // Profile Dropdown Toggle
     function toggleProfile() {
         const menu = document.getElementById('profileMenu');
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        if (!menu) return;
+        menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
     }
 
     // Language Toggle
@@ -1730,7 +2097,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
                     <a href="#" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Contact</a>
                     <a href="#" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Leaderboard</a>
                     <a href="#" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">How To Play</a>
-                    <a href="referral.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Referral</a>
+                    <a href="referrals.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Referrals</a>
                     <a href="wallet.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Wallet</a>
                     <a href="profile.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">Profile</a>
                     <a href="history.php" style="color: white; text-decoration: none; font-size: 18px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px;">History</a>
@@ -1751,7 +2118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_card'])) {
 
     // Go to Referral (Mobile Referral Click)
     function goToReferral() {
-        window.location.href = 'referral.php';
+        window.location.href = 'referrals.php';
     }
 
     // Go to Profile (Mobile Profile Click)

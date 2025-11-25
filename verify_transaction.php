@@ -6,6 +6,7 @@
 
 require_once 'config/payment_handler.php';
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 
 echo "<h2>🔍 Transaction Verification Test</h2>";
 echo "<h3>Testing Transaction: CKB43M7FES</h3>";

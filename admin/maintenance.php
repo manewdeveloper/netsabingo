@@ -7,6 +7,7 @@ if (!isLoggedIn() || !hasRole('admin')) {
     exit;
 }
 
+
 // Get current user data
 $currentUser = getCurrentUser();
 

@@ -150,29 +150,66 @@ function markNumber(int $gameId, int $userId, int $number): array {
             $gameStmt->execute([$gameId]);
             $game = $gameStmt->fetch();
             
-            // Get confirmed card to find possible_win
+            // Get confirmed card to find possible_win - use the possible_win directly from confirmed_cards
             $cardSql = "SELECT * FROM confirmed_cards WHERE game_id = ? AND user_id = ?";
             $cardStmt = $pdo->prepare($cardSql);
             $cardStmt->execute([$gameId, $userId]);
             $confirmedCard = $cardStmt->fetch();
             
+            // Use possible_win directly from confirmed_cards (set from previous page)
             $prizeAmount = $confirmedCard['possible_win'] ?? 0;
             
+            if ($prizeAmount <= 0) {
+                error_log("Warning: possible_win is 0 or not set for game $gameId, user $userId");
+            }
+
+            // Stop the game - update game status to completed when someone wins
+            $gameUpdateSql = "UPDATE games SET status = 'completed', winner_id = ?, completed_at = NOW() WHERE id = ?";
+            $gameUpdateStmt = $pdo->prepare($gameUpdateSql);
+            $gameUpdateStmt->execute([$userId, $gameId]);
+            
+            // Get the current round ID for fee tracking (if needed)
+            $roundSql = "SELECT id FROM game_rounds WHERE game_id = ? ORDER BY created_at DESC LIMIT 1";
+            $roundStmt = $pdo->prepare($roundSql);
+            $roundStmt->execute([$gameId]);
+            $roundData = $roundStmt->fetch();
+            $roundId = $roundData ? $roundData['id'] : null;
+
+            // Calculate fee amount (20% of total pot) for fee_ledger if needed
+            if ($roundId) {
+                $playerCountSql = "SELECT COUNT(*) as player_count FROM confirmed_cards WHERE game_id = ? AND status = 'confirmed'";
+                $playerCountStmt = $pdo->prepare($playerCountSql);
+                $playerCountStmt->execute([$gameId]);
+                $playerData = $playerCountStmt->fetch();
+                $playerCount = $playerData['player_count'];
+                $totalPot = $confirmedCard['card_price'] * $playerCount;
+                $feeAmount = $totalPot * 0.20; // 20% fee
+                
+                // Record the fee in fee_ledger
+                $feeSql = "INSERT INTO fee_ledger (fee_id, round_id, amount, created_at)
+                          SELECT id, ?, ?, NOW()
+                          FROM fee_definitions
+                          WHERE name = 'game_winnings_fee' AND scope = 'game' AND is_active = 1
+                          LIMIT 1";
+                $feeStmt = $pdo->prepare($feeSql);
+                $feeStmt->execute([$roundId, $feeAmount]);
+            }
+
             // Credit winner's wallet with prize amount
             if ($prizeAmount > 0) {
                 require_once 'database_functions.php';
                 $walletUpdate = updateWalletBalance($userId, $prizeAmount, 'add');
-                
+
                 if ($walletUpdate['success']) {
                     // Create winning transaction record
-                    $transactionSql = "INSERT INTO transactions (user_id, game_id, amount, type, description, status, created_at) 
-                                      VALUES (?, ?, ?, 'credit', ?, 'completed', NOW())";
+                    $transactionSql = "INSERT INTO transactions (user_id, game_id, amount, transaction_type, description, status, created_at)
+                                      VALUES (?, ?, ?, 'prize', ?, 'completed', NOW())";
                     $transStmt = $pdo->prepare($transactionSql);
                     $transStmt->execute([
-                        $userId, 
-                        $gameId, 
-                        $prizeAmount, 
-                        "Bingo win prize - {$winResult['pattern_count']} pattern(s)"
+                        $userId,
+                        $gameId,
+                        $prizeAmount,
+                        "Bingo win prize - {$winResult['pattern_count']} pattern(s) - Game ID: $gameId"
                     ]);
                 }
             }

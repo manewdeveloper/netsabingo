@@ -165,18 +165,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit;
                     
                 case 'get_fee':
-                    $feeId = intval($_POST['fee_id'] ?? 0);
-                    if ($feeId <= 0) {
-                        echo json_encode(['success' => false, 'message' => 'Invalid fee ID']);
-                        break;
+                    try {
+                        $feeId = intval($_POST['fee_id'] ?? 0);
+                        if ($feeId <= 0) {
+                            echo json_encode(['success' => false, 'message' => 'Invalid fee ID']);
+                            exit;
+                        }
+
+                        $fee = getFeeById($feeId);
+                        if ($fee) {
+                            echo json_encode(['success' => true, 'fee' => $fee]);
+                        } else {
+                            echo json_encode(['success' => false, 'message' => 'Fee not found']);
+                        }
+                    } catch (Exception $e) {
+                        error_log("Get fee error: " . $e->getMessage());
+                        echo json_encode(['success' => false, 'message' => 'Error retrieving fee: ' . $e->getMessage()]);
                     }
-                    
-                    $fee = getFeeById($feeId);
-                    if ($fee) {
-                        echo json_encode(['success' => true, 'fee' => $fee]);
-                    } else {
-                        echo json_encode(['success' => false, 'message' => 'Fee not found']);
-                    }
+                    exit;
                     break;
                     
                 case 'get_fee_usage':
@@ -342,26 +348,26 @@ function getFeesCount(string $status = 'all', string $type = 'all', string $sear
 
 function getFeeById(int $feeId): ?array {
     $conn = getConnection();
-    
+
     try {
         $stmt = $conn->prepare("
-            SELECT fd.*, u.username as created_by_name 
-            FROM fee_definitions fd 
-            LEFT JOIN users u ON fd.created_by = u.id 
+            SELECT fd.*,
+                   'System' as created_by_name
+            FROM fee_definitions fd
             WHERE fd.id = ?
         ");
         $stmt->bind_param("i", $feeId);
         $stmt->execute();
         $result = $stmt->get_result();
-        
+
         if ($row = $result->fetch_assoc()) {
             return $row;
         }
-        
+
     } catch (Exception $e) {
         error_log("Get fee by ID error: " . $e->getMessage());
     }
-    
+
     return null;
 }
 
@@ -379,17 +385,32 @@ function createFeeDefinitionAdmin(array $feeData): ?int {
                     name, description, scope, game_id, calculation, value, is_active, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
             ");
-            
-            $stmt->bind_param(
-                "sssisdi",
-                $feeData['name'],
-                $feeData['description'],
-                $feeData['scope'] ?? 'platform',
-                $feeData['game_id'],
-                $feeData['calculation'] ?? 'percent',
-                $feeData['value'],
-                $feeData['is_active']
-            );
+
+            // Handle null game_id properly
+            $gameIdValue = $feeData['game_id'];
+            if ($gameIdValue === null || $gameIdValue === '') {
+                $stmt->bind_param(
+                    "sssssdi",
+                    $feeData['name'],
+                    $feeData['description'],
+                    $feeData['scope'] ?? 'platform',
+                    $gameIdValue, // null
+                    $feeData['calculation'] ?? 'percent',
+                    $feeData['value'],
+                    $feeData['is_active']
+                );
+            } else {
+                $stmt->bind_param(
+                    "sssisdi",
+                    $feeData['name'],
+                    $feeData['description'],
+                    $feeData['scope'] ?? 'platform',
+                    intval($gameIdValue),
+                    $feeData['calculation'] ?? 'percent',
+                    $feeData['value'],
+                    $feeData['is_active']
+                );
+            }
         } else {
             $stmt = $conn->prepare("
                 INSERT INTO fee_definitions (
@@ -429,23 +450,39 @@ function updateFeeDefinitionAdmin(int $feeId, array $feeData): bool {
         
         if ($hasGameId) {
             $stmt = $conn->prepare("
-                UPDATE fee_definitions SET 
-                    name = ?, description = ?, scope = ?, game_id = ?, calculation = ?, 
+                UPDATE fee_definitions SET
+                    name = ?, description = ?, scope = ?, game_id = ?, calculation = ?,
                     value = ?, is_active = ?
                 WHERE id = ?
             ");
-            
-            $stmt->bind_param(
-                "sssisdii",
-                $feeData['name'],
-                $feeData['description'],
-                $feeData['scope'] ?? 'platform',
-                $feeData['game_id'],
-                $feeData['calculation'] ?? 'percent',
-                $feeData['value'],
-                $feeData['is_active'],
-                $feeId
-            );
+
+            // Handle null game_id properly
+            $gameIdValue = $feeData['game_id'];
+            if ($gameIdValue === null || $gameIdValue === '') {
+                $stmt->bind_param(
+                    "sssssdii",
+                    $feeData['name'],
+                    $feeData['description'],
+                    $feeData['scope'] ?? 'platform',
+                    $gameIdValue, // null
+                    $feeData['calculation'] ?? 'percent',
+                    $feeData['value'],
+                    $feeData['is_active'],
+                    $feeId
+                );
+            } else {
+                $stmt->bind_param(
+                    "sssisdii",
+                    $feeData['name'],
+                    $feeData['description'],
+                    $feeData['scope'] ?? 'platform',
+                    intval($gameIdValue),
+                    $feeData['calculation'] ?? 'percent',
+                    $feeData['value'],
+                    $feeData['is_active'],
+                    $feeId
+                );
+            }
         } else {
             $stmt = $conn->prepare("
                 UPDATE fee_definitions SET 
@@ -507,20 +544,17 @@ function getFeeUsageCount(int $feeId): int {
 function getFeeUsageDetails(int $feeId): array {
     $conn = getConnection();
     $usage = [];
-    
+
     try {
+        // Simplified query that just gets basic fee ledger data
         $stmt = $conn->prepare("
-            SELECT 
-                fl.*,
-                t.user_id,
-                u.username,
-                t.type as transaction_type,
-                t.amount as transaction_amount,
-                gr.id as round_number
-            FROM fee_ledger fl 
-            LEFT JOIN transactions t ON fl.transaction_id = t.id
-            LEFT JOIN users u ON t.user_id = u.id
-            LEFT JOIN game_rounds gr ON fl.round_id = gr.id
+            SELECT
+                fl.id,
+                fl.amount,
+                fl.created_at,
+                'Game Fee' as transaction_type,
+                'System' as username
+            FROM fee_ledger fl
             WHERE fl.fee_id = ?
             ORDER BY fl.created_at DESC
             LIMIT 10
@@ -528,15 +562,15 @@ function getFeeUsageDetails(int $feeId): array {
         $stmt->bind_param("i", $feeId);
         $stmt->execute();
         $result = $stmt->get_result();
-        
+
         while ($row = $result->fetch_assoc()) {
             $usage[] = $row;
         }
-        
+
     } catch (Exception $e) {
         error_log("Get fee usage details error: " . $e->getMessage());
     }
-    
+
     return $usage;
 }
 
@@ -984,6 +1018,13 @@ function getFeeStatisticsAdmin(): array {
             .search-input { min-width: 250px; }
         }
 
+        .calculation-steps {
+            background: white;
+            border-radius: 8px;
+            padding: 1rem;
+            border: 1px solid #e5e7eb;
+        }
+
         @media (max-width: 768px) {
             .stats-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
             .card-header { flex-direction: column; align-items: stretch; }
@@ -1035,6 +1076,64 @@ function getFeeStatisticsAdmin(): array {
                 </div>
                 <div class="stat-value"><?php echo formatCurrency($stats['monthly_fee_revenue']); ?></div>
                 <div class="stat-label">Monthly Revenue</div>
+            </div>
+        </div>
+
+        <!-- Fee Calculation Examples -->
+        <div class="content-card">
+            <div class="card-header">
+                <h5 class="card-title">Fee Calculation Examples</h5>
+            </div>
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="p-4 bg-light rounded">
+                        <h6 class="text-primary mb-3">Game Winnings Fee Example</h6>
+                        <div class="mb-3">
+                            <strong>Scenario:</strong> 10 players each betting 10 ETB
+                        </div>
+                        <div class="calculation-steps">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span>Total Pot:</span>
+                                <span><strong>100 ETB</strong></span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span>Game Winnings Fee (20%):</span>
+                                <span class="text-danger">-20 ETB</span>
+                            </div>
+                            <hr class="my-2">
+                            <div class="d-flex justify-content-between">
+                                <span><strong>Winner Receives:</strong></span>
+                                <span class="text-success"><strong>80 ETB</strong></span>
+                            </div>
+                        </div>
+                        <small class="text-muted mt-2 d-block">
+                            * Platform fee is deducted from the total pot before winner payout
+                        </small>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-4 bg-light rounded">
+                        <h6 class="text-info mb-3">How Fees Work</h6>
+                        <ul class="list-unstyled">
+                            <li class="mb-2">
+                                <i class="fas fa-coins text-warning me-2"></i>
+                                <strong>Percentage Fees:</strong> Calculated as a percentage of the total amount
+                            </li>
+                            <li class="mb-2">
+                                <i class="fas fa-dollar-sign text-success me-2"></i>
+                                <strong>Fixed Fees:</strong> Fixed amount deducted regardless of transaction size
+                            </li>
+                            <li class="mb-2">
+                                <i class="fas fa-layer-group text-primary me-2"></i>
+                                <strong>Scope:</strong> Platform-wide, game-specific, or round-specific fees
+                            </li>
+                            <li class="mb-2">
+                                <i class="fas fa-toggle-on text-success me-2"></i>
+                                <strong>Active Status:</strong> Only active fees are applied to transactions
+                            </li>
+                        </ul>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1388,7 +1487,7 @@ function getFeeStatisticsAdmin(): array {
         function editFee(feeId) {
             currentFeeId = feeId;
             document.getElementById('feeModalTitle').textContent = 'Edit Fee';
-            
+
             // Load fee data
             fetch('fees.php', {
                 method: 'POST',
@@ -1397,7 +1496,18 @@ function getFeeStatisticsAdmin(): array {
                 },
                 body: `action=get_fee&fee_id=${feeId}`
             })
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Network response was not ok');
+                    }
+                    return response.text();
+                })
+                .then(text => {
+                    if (!text.trim()) {
+                        throw new Error('Empty response from server');
+                    }
+                    return JSON.parse(text);
+                })
                 .then(data => {
                     if (data.success) {
                         const fee = data.fee;
@@ -1407,12 +1517,12 @@ function getFeeStatisticsAdmin(): array {
                         document.getElementById('feeValue').value = fee.value;
                         document.getElementById('feeScope').value = fee.scope;
                         document.getElementById('isActive').checked = fee.is_active === 1;
-                        
+
                         // Set game_id if exists
                         if (fee.game_id) {
                             document.getElementById('feeGameId').value = fee.game_id;
                         }
-                        
+
                         toggleFeeValueFields();
                         toggleGameSelector();
                         feeModal.show();
@@ -1422,7 +1532,7 @@ function getFeeStatisticsAdmin(): array {
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    Swal.fire('Error', 'Failed to load fee data', 'error');
+                    Swal.fire('Error', 'Failed to load fee data: ' + error.message, 'error');
                 });
         }
 
@@ -1434,7 +1544,18 @@ function getFeeStatisticsAdmin(): array {
                 },
                 body: `action=get_fee&fee_id=${feeId}`
             })
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Network response was not ok');
+                    }
+                    return response.text();
+                })
+                .then(text => {
+                    if (!text.trim()) {
+                        throw new Error('Empty response from server');
+                    }
+                    return JSON.parse(text);
+                })
                 .then(data => {
                     if (data.success) {
                         const fee = data.fee;
@@ -1475,7 +1596,7 @@ function getFeeStatisticsAdmin(): array {
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    Swal.fire('Error', 'Failed to load fee data', 'error');
+                    Swal.fire('Error', 'Failed to load fee data: ' + error.message, 'error');
                 });
         }
 

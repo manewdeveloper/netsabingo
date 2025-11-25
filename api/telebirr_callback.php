@@ -5,6 +5,7 @@
  */
 
 require_once '../config/database.php';
+require_once __DIR__ . '/../config/activity_tracker.php';
 require_once '../config/payment_handler.php';
 
 // Log all incoming requests for debugging

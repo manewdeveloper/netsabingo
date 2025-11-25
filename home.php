@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 
 // Check if user is logged in
@@ -19,7 +20,39 @@ $balance = $userWallet['balance'] ?? 0.00;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NetSa Bingo - Home</title>
+    <title>NetSa Bingo - Ethiopian Online Bingo Games | Free Bingo & Win Real Money</title>
+
+    <!-- Logo Meta Tag -->
+    <link rel="icon" type="image/png" href="assets/images/logo.png">
+
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="Play NetSa Bingo - Ethiopia's premier online bingo platform. Enjoy free bingo games, win real money prizes, and compete with players across Ethiopia. Join thousands of bingo enthusiasts today!">
+    <meta name="keywords" content="NetSa Bingo, Ethiopian bingo, online bingo Ethiopia, free bingo games, win money bingo, Ethiopian online gaming, bingo prizes, real money bingo, Addis Ababa bingo, Ethiopian lottery">
+    <meta name="author" content="NetSa Bingo">
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English, Amharic">
+    <meta name="geo.region" content="ET">
+    <meta name="geo.country" content="Ethiopia">
+
+    <!-- Open Graph Tags -->
+    <meta property="og:title" content="NetSa Bingo - Ethiopian Online Bingo Games | Free Bingo & Win Real Money">
+    <meta property="og:description" content="Play NetSa Bingo - Ethiopia's premier online bingo platform. Enjoy free bingo games, win real money prizes, and compete with players across Ethiopia.">
+    <meta property="og:image" content="https://netsabingo.com/assets/images/logo.png">
+    <meta property="og:url" content="https://netsabingo.com/home">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="NetSa Bingo">
+    <meta property="og:locale" content="en_US">
+
+    <!-- Twitter Card Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="NetSa Bingo - Ethiopian Online Bingo Games">
+    <meta name="twitter:description" content="Play free bingo games and win real money prizes in Ethiopia's premier online bingo platform.">
+    <meta name="twitter:image" content="https://netsabingo.com/assets/images/logo.png">
+
+    <!-- Additional SEO Tags -->
+    <link rel="canonical" href="https://netsabingo.com/home">
+    <meta name="theme-color" content="#22c55e">
+
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -1428,6 +1461,8 @@ $balance = $userWallet['balance'] ?? 0.00;
     </nav>
 
 
+   
+
     <script>
         // Profile Dropdown Toggle
         function toggleProfile() {
@@ -1445,10 +1480,10 @@ $balance = $userWallet['balance'] ?? 0.00;
         function toggleDrawer() {
             const drawer = document.getElementById('sideDrawer');
             const overlay = document.getElementById('drawerOverlay');
-            
+
             drawer.classList.toggle('open');
             overlay.classList.toggle('active');
-            
+
             // Prevent body scroll when drawer is open
             if (drawer.classList.contains('open')) {
                 document.body.style.overflow = 'hidden';
@@ -1470,7 +1505,7 @@ $balance = $userWallet['balance'] ?? 0.00;
 
         // Go to Referral (Mobile Referral Click)
         function goToReferral() {
-            window.location.href = 'referral.php';
+            window.location.href = 'referrals.php';
         }
 
         // Go to Profile (Mobile Profile Click)
@@ -1484,6 +1519,7 @@ $balance = $userWallet['balance'] ?? 0.00;
             window.location.href = 'betamount.php';
         }
 
+       
         // Close dropdown when clicking outside
         document.addEventListener('click', function(event) {
             const profileDropdown = document.querySelector('.profile-dropdown');
@@ -1499,5 +1535,7 @@ $balance = $userWallet['balance'] ?? 0.00;
             }
         });
     </script>
+
+    
 </body>
 </html>

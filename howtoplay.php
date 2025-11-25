@@ -1,5 +1,6 @@
 <?php
 require_once 'config/database.php';
+require_once __DIR__ . '/config/activity_tracker.php';
 require_once 'config/maintenance_check.php';
 require_once 'config/game_functions.php';
 
@@ -133,7 +134,99 @@ $faqs = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NetSa Bingo - How to Play</title>
+    <title>How to Play NetSa Bingo - Complete Guide for Ethiopian Online Bingo</title>
+
+    <!-- SEO Meta Tags - English -->
+    <meta name="description" content="Learn how to play NetSa Bingo with our complete guide. Master bingo patterns, strategies, and tips to win big in Ethiopia's premier online bingo platform. Step-by-step instructions for beginners.">
+    <meta name="keywords" content="how to play bingo, NetSa Bingo rules, Ethiopian bingo guide, online bingo tutorial, bingo patterns, bingo strategies, bingo tips Ethiopia, bingo game instructions">
+    <meta name="author" content="NetSa Bingo">
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English, Amharic">
+
+    <!-- Open Graph Tags - English -->
+    <meta property="og:title" content="How to Play NetSa Bingo - Complete Guide">
+    <meta property="og:description" content="Master NetSa Bingo with our comprehensive guide. Learn patterns, strategies, and tips to win big in Ethiopian online bingo.">
+    <meta property="og:image" content="https://netsabingo.com/assets/images/logo.png">
+    <meta property="og:url" content="https://netsabingo.com/howtoplay">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="NetSa Bingo">
+
+    <!-- Twitter Card Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="How to Play NetSa Bingo - Complete Guide">
+    <meta name="twitter:description" content="Learn how to play NetSa Bingo with our complete guide. Master bingo patterns and strategies to win big.">
+    <meta name="twitter:image" content="https://netsabingo.com/assets/images/logo.png">
+
+    <!-- Additional SEO Tags -->
+    <link rel="canonical" href="https://netsabingo.com/howtoplay">
+    <meta name="theme-color" content="#007bff">
+
+    <!-- SEO Meta Tags - Amharic -->
+    <meta name="description" lang="am" content="ኔትሳ ቢንጎ እንዴት እንደሚጫወቱ ለማወቅ ሙሉ መሪአ መመሪያችንን ያንብቡ። ቢንጎ ምልክቶችን፣ ስትራቲጂዎችን እና በኢትዮጵያ የመጀመሪያ ኦንላይን ቢንጎ መስክ ትልቅ ለማሸነፍ ምክሮችን ያስተምሩ። ለጀማሪዎች የተራዘመ መመሪያ።">
+    <meta name="keywords" lang="am" content="ቢንጎ እንዴት እንደሚጫወት, ኔትሳ ቢንጎ ህጎች, የኢትዮጵያ ቢንጎ መሪአ, ኦንላይን ቢንጎ ትያትር, ቢንጎ ምልክቶች, ቢንጎ ስትራቲጂዎች, ቢንጎ ምክሮች ኢትዮጵያ, ቢንጎ ጌም መመሪያዎች">
+
+    <!-- Open Graph Tags - Amharic -->
+    <meta property="og:title" lang="am" content="ኔትሳ ቢንጎ እንዴት እንደሚጫወት - ሙሉ መሪአ መመሪያ">
+    <meta property="og:description" lang="am" content="ኔትሳ ቢንጎን ከሙሉ መሪአ መመሪያችን ጋር ያስተምሩ። ምልክቶችን፣ ስትራቲጂዎችን እና በኢትዮጵያ ኦንላይን ቢንጎ ትልቅ ለማሸንፍ ምክሮችን ያስተምሩ።">
+    <meta property="og:locale" content="am_ET">
+    <meta property="og:locale:alternate" content="en_US">
+
+    <!-- Alternate Language Links -->
+    <link rel="alternate" hreflang="en" href="https://netsabingo.com/howtoplay">
+    <link rel="alternate" hreflang="am" href="https://netsabingo.com/howtoplay?lang=am">
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HowTo",
+      "name": "How to Play NetSa Bingo",
+      "description": "Complete guide on how to play NetSa Bingo, including rules, patterns, and winning strategies",
+      "url": "https://netsabingo.com/howtoplay.php",
+      "image": "https://netsabingo.com/assets/images/logo.png",
+      "totalTime": "PT10M",
+      "supply": [
+        {
+          "@type": "HowToSupply",
+          "name": "NetSa Bingo Account"
+        },
+        {
+          "@type": "HowToSupply",
+          "name": "Wallet Balance"
+        }
+      ],
+      "step": [
+        {
+          "@type": "HowToStep",
+          "name": "Getting Started",
+          "text": "Create an account or login, add funds to wallet, choose stake amount, join game room",
+          "position": 1
+        },
+        {
+          "@type": "HowToStep",
+          "name": "Choosing Stake",
+          "text": "Select from various stake amounts, check active players and possible wins, click Join Game",
+          "position": 2
+        },
+        {
+          "@type": "HowToStep",
+          "name": "Playing the Game",
+          "text": "Receive bingo card, listen for called numbers, mark matching numbers, complete winning pattern",
+          "position": 3
+        },
+        {
+          "@type": "HowToStep",
+          "name": "Winning Patterns",
+          "text": "Complete horizontal line, vertical line, diagonal line, or full house to win",
+          "position": 4
+        }
+      ],
+      "publisher": {
+        "@type": "Organization",
+        "name": "NetSa Bingo"
+      }
+    }
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>

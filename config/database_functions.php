@@ -388,11 +388,35 @@ function createUserEnhanced(array $userData): array {
         $stmt->bind_param("i", $userId);
         $stmt->execute();
         
+        // Process referral if referral code was provided
+        $referralProcessed = false;
+        if (!empty($userData['referral_code'])) {
+            require_once __DIR__ . '/referral_helper.php';
+            $referralProcessed = processUserReferral($userId, $userData['referral_code']);
+        }
+        
+        // Auto-generate referral code for the new user
+        require_once __DIR__ . '/referral_helper.php';
+        $newReferralCode = generateAndAssignReferralCode($userId);
+        
         // Log activity
         logActivity('admin', 'info', "Created new user: {$userData['username']}", ['user_id' => $userId]);
         
         $conn->commit();
-        return ['success' => true, 'user_id' => $userId, 'message' => 'User created successfully'];
+        
+        $response = [
+            'success' => true, 
+            'user_id' => $userId, 
+            'message' => 'User created successfully',
+            'referral_code' => $newReferralCode
+        ];
+        
+        if ($referralProcessed) {
+            $response['referral_processed'] = true;
+            $response['message'] .= ' and referral processed';
+        }
+        
+        return $response;
         
     } catch (Exception $e) {
         $conn->rollback();

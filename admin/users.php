@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/activity_tracker.php';
 
 // Check if user is logged in and has admin role
 if (!isLoggedIn() || !hasRole('admin')) {
@@ -9,6 +10,9 @@ if (!isLoggedIn() || !hasRole('admin')) {
 
 // Get current user data
 $currentUser = getCurrentUser();
+
+// Set Content Security Policy to allow CDN scripts and styles
+header("Content-Security-Policy: script-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://telegram.org https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;");
 
 // Handle form submissions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -259,7 +263,8 @@ function getUserStatistics(): array {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Users Management - NetSA Bingo Admin</title>
-    
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://telegram.org https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;">
+
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Font Awesome -->
@@ -268,6 +273,11 @@ function getUserStatistics(): array {
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- SweetAlert2 -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         :root {
@@ -528,6 +538,297 @@ function getUserStatistics(): array {
             .action-buttons { flex-direction: column; }
         }
     </style>
+
+    <script>
+        let currentUserId = null;
+        let userModal = null;
+        let viewUserModal = null;
+        let walletModal = null;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            userModal = new bootstrap.Modal(document.getElementById('userModal'));
+            viewUserModal = new bootstrap.Modal(document.getElementById('viewUserModal'));
+            walletModal = new bootstrap.Modal(document.getElementById('walletModal'));
+
+            // Handle user form submission
+            document.getElementById('userForm').addEventListener('submit', handleUserSubmit);
+
+            // Handle wallet form submission
+            document.getElementById('walletForm').addEventListener('submit', handleWalletSubmit);
+        });
+
+        function openCreateUserModal() {
+            currentUserId = null;
+            document.getElementById('userModalTitle').textContent = 'Create New User';
+            document.getElementById('userForm').reset();
+            document.getElementById('password').required = true;
+            userModal.show();
+        }
+
+        function editUser(userId) {
+            currentUserId = userId;
+            document.getElementById('userModalTitle').textContent = 'Edit User';
+
+            // Load user data
+            fetch(`ajax/get_user.php?id=${userId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        const user = data.user;
+                        document.getElementById('username').value = user.username;
+                        document.getElementById('email').value = user.email;
+                        document.getElementById('role').value = user.role;
+                        document.getElementById('status').value = user.status;
+                        document.getElementById('password').required = false;
+                        document.getElementById('password').value = '';
+                        userModal.show();
+                    } else {
+                        Swal.fire('Error', data.message, 'error');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    Swal.fire('Error', 'Failed to load user data', 'error');
+                });
+        }
+
+        function viewUser(userId) {
+            currentUserId = userId;
+            fetch(`ajax/get_user.php?id=${userId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        const user = data.user;
+                        const content = `
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <h6>Basic Information</h6>
+                                    <p><strong>ID:</strong> #${user.id}</p>
+                                    <p><strong>Username:</strong> ${user.username}</p>
+                                    <p><strong>Email:</strong> ${user.email}</p>
+                                    <p><strong>Role:</strong> <span class="role-badge ${user.role}">${user.role}</span></p>
+                                    <p><strong>Status:</strong> <span class="status-badge ${user.status}">${user.status}</span></p>
+                                </div>
+                                <div class="col-md-6">
+                                    <h6>Account Details</h6>
+                                    <p><strong>Wallet Balance:</strong> ${formatCurrency(user.wallet_balance)}</p>
+                                    <p><strong>Games Played:</strong> ${user.games_played}</p>
+                                    <p><strong>Transactions:</strong> ${user.transactions_count}</p>
+                                    <p><strong>Referral Code:</strong> ${user.referral_code || 'N/A'}</p>
+                                </div>
+                            </div>
+                            <div class="row mt-3">
+                                <div class="col-md-6">
+                                    <h6>Timestamps</h6>
+                                    <p><strong>Joined:</strong> ${new Date(user.created_at).toLocaleString()}</p>
+                                    <p><strong>Last Updated:</strong> ${new Date(user.updated_at).toLocaleString()}</p>
+                                </div>
+                                <div class="col-md-6">
+                                    <h6>Account Status</h6>
+                                    <p><strong>Verified:</strong> ${user.is_verified ? 'Yes' : 'No'}</p>
+                                    <p><strong>UUID:</strong> <code>${user.uuid}</code></p>
+                                </div>
+                            </div>
+                        `;
+                        document.getElementById('viewUserContent').innerHTML = content;
+                        viewUserModal.show();
+                    } else {
+                        Swal.fire('Error', data.message, 'error');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    Swal.fire('Error', 'Failed to load user data', 'error');
+                });
+        }
+
+        function manageWallet(userId) {
+            currentUserId = userId;
+            fetch(`ajax/get_user.php?id=${userId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        document.getElementById('currentBalance').textContent = formatCurrency(data.user.wallet_balance);
+                        document.getElementById('walletForm').reset();
+                        walletModal.show();
+                    } else {
+                        Swal.fire('Error', data.message, 'error');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    Swal.fire('Error', 'Failed to load user data', 'error');
+                });
+        }
+
+        function deleteUser(userId) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: "You won't be able to revert this! This will delete all user data including games and transactions.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Yes, delete it!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch('users.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                        },
+                        body: `action=delete_user&user_id=${userId}`
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.fire('Deleted!', data.message, 'success');
+                            setTimeout(() => location.reload(), 1500);
+                        } else {
+                            Swal.fire('Error', data.message, 'error');
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        Swal.fire('Error', 'Failed to delete user', 'error');
+                    });
+                }
+            });
+        }
+
+        function resetUserPassword() {
+            if (!currentUserId) return;
+
+            Swal.fire({
+                title: 'Reset Password',
+                text: "Generate a new random password for this user?",
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#3085d6',
+                cancelButtonColor: '#d33',
+                confirmButtonText: 'Yes, reset it!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch('users.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                        },
+                        body: `action=reset_password&user_id=${currentUserId}`
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.fire({
+                                title: 'Password Reset!',
+                                html: `New password: <code>${data.password}</code><br><small>Please save this password securely.</small>`,
+                                icon: 'success'
+                            });
+                        } else {
+                            Swal.fire('Error', data.message, 'error');
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        Swal.fire('Error', 'Failed to reset password', 'error');
+                    });
+                }
+            });
+        }
+
+        function handleUserSubmit(e) {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            const action = currentUserId ? 'update_user' : 'create_user';
+
+            if (currentUserId) {
+                formData.append('action', action);
+                formData.append('user_id', currentUserId);
+            } else {
+                formData.append('action', action);
+            }
+
+            const urlEncodedData = new URLSearchParams(formData).toString();
+
+            fetch('users.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: urlEncodedData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    Swal.fire('Success!', data.message, 'success');
+                    userModal.hide();
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    Swal.fire('Error', data.message, 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                Swal.fire('Error', 'Failed to save user', 'error');
+            });
+        }
+
+        function handleWalletSubmit(e) {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            formData.append('action', 'update_wallet');
+            formData.append('user_id', currentUserId);
+
+            const urlEncodedData = new URLSearchParams(formData).toString();
+
+            fetch('users.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: urlEncodedData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    Swal.fire('Success!', data.message, 'success');
+                    walletModal.hide();
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    Swal.fire('Error', data.message, 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                Swal.fire('Error', 'Failed to update wallet', 'error');
+            });
+        }
+
+        function formatCurrency(amount) {
+            return new Intl.NumberFormat('en-ET', {
+                style: 'currency',
+                currency: 'ETB'
+            }).format(amount);
+        }
+
+        // Handle sidebar state
+        const sidebar = document.getElementById('adminSidebar');
+        const mainContent = document.getElementById('mainContent');
+
+        function updateMainContentMargin() {
+            if (sidebar.classList.contains('collapsed')) {
+                mainContent.classList.add('sidebar-collapsed');
+            } else {
+                mainContent.classList.remove('sidebar-collapsed');
+            }
+        }
+
+        const observer = new MutationObserver(updateMainContentMargin);
+        observer.observe(sidebar, { attributes: true, attributeFilter: ['class'] });
+        updateMainContentMargin();
+    </script>
 </head>
 <body>
     <?php include 'includes/header.php'; ?>
@@ -747,13 +1048,20 @@ function getUserStatistics(): array {
                                 </select>
                             </div>
                         </div>
-                        <div class="mb-3">
-                            <label for="status" class="form-label">Status</label>
-                            <select class="form-select" id="status" name="status" required>
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                                <option value="banned">Banned</option>
-                            </select>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="referral_code" class="form-label">Referral Code (Optional)</label>
+                                <input type="text" class="form-control" id="referral_code" name="referral_code" placeholder="Enter referral code if referred by someone">
+                                <small class="text-muted">Leave blank if not referred by anyone</small>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="status" class="form-label">Status</label>
+                                <select class="form-select" id="status" name="status" required>
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                    <option value="banned">Banned</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer">

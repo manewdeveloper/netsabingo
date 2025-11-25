@@ -124,6 +124,12 @@ function getMenuIcon($icon) {
                                     <span>User Activity</span>
                                 </a>
                             </li>
+                            <li>
+                                <a href="leaderboard.php" class="nav-sublink">
+                                    <i class="fas fa-trophy"></i>
+                                    <span>Leaderboard</span>
+                                </a>
+                            </li>
                         </ul>
                     </div>
                 </li>

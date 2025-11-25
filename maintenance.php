@@ -85,8 +85,8 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
     
     <style>
         :root {
-            --primary-color: #6366f1;
-            --secondary-color: #8b5cf6;
+            --primary-color: #b8c2d1ff;
+            --secondary-color: #d0d9e6ff;
             --success-color: #10b981;
             --danger-color: #ef4444;
             --warning-color: #f59e0b;
@@ -103,12 +103,12 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
 
         body {
             font-family: 'Inter', sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #f3f6ff 0%, #e0e7ff 50%, #eff6ff 100%);
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: white;
+            color: #111827;
             overflow-x: hidden;
         }
 
@@ -120,7 +120,7 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
             top: 0;
             left: 0;
             z-index: -1;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #adb1c5ff 0%, #3e423cff 100%);
         }
 
         .bg-animation::before {
@@ -137,106 +137,122 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
         /* Floating particles */
         .particle {
             position: absolute;
-            background: rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.08);
             border-radius: 50%;
-            animation: float 6s ease-in-out infinite;
         }
 
-        .particle:nth-child(1) { width: 80px; height: 80px; left: 10%; animation-delay: 0s; }
-        .particle:nth-child(2) { width: 60px; height: 60px; left: 20%; animation-delay: 2s; }
-        .particle:nth-child(3) { width: 40px; height: 40px; left: 35%; animation-delay: 4s; }
-        .particle:nth-child(4) { width: 100px; height: 100px; left: 50%; animation-delay: 0s; }
-        .particle:nth-child(5) { width: 50px; height: 50px; left: 65%; animation-delay: 3s; }
-        .particle:nth-child(6) { width: 70px; height: 70px; left: 80%; animation-delay: 1s; }
-        .particle:nth-child(7) { width: 30px; height: 30px; left: 90%; animation-delay: 5s; }
-
-        @keyframes float {
-            0%, 100% { transform: translateY(0) rotate(0deg); }
-            50% { transform: translateY(-100px) rotate(180deg); }
-        }
+        .particle:nth-child(1) { width: 80px; height: 80px; left: 10%; }
+        .particle:nth-child(2) { width: 60px; height: 60px; left: 20%; }
+        .particle:nth-child(3) { width: 40px; height: 40px; left: 35%; }
+        .particle:nth-child(4) { width: 100px; height: 100px; left: 50%; }
+        .particle:nth-child(5) { width: 50px; height: 50px; left: 65%; }
+        .particle:nth-child(6) { width: 70px; height: 70px; left: 80%; }
+        .particle:nth-child(7) { width: 30px; height: 30px; left: 90%; }
 
         /* Main container */
         .maintenance-container {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border-radius: 24px;
-            padding: 3rem;
-            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            max-width: 600px;
-            width: 90%;
-            text-align: center;
-            animation: slideInUp 0.8s ease-out;
+            max-width: 1200px;
+            width: 100%;
+            padding: 3rem 2rem;
+            margin: 0 auto;
+            background: transparent;
+            box-shadow: none;
+            border-radius: 0;
+            border: none;
+            text-align: left;
         }
 
-        @keyframes slideInUp {
-            from {
-                opacity: 0;
-                transform: translateY(50px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
+        .maintenance-layout {
+            display: flex;
+            align-items: center;
+            gap: 3rem;
         }
 
-        /* Icon animation */
+        .maintenance-content {
+            flex: 1;
+        }
+
+        .maintenance-illustration {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .maintenance-image {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.25));
+        }
+
+        /* Icon */
         .maintenance-icon {
             font-size: 5rem;
             margin-bottom: 2rem;
-            animation: pulse 2s ease-in-out infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.1); }
         }
 
         /* Title */
         .maintenance-title {
-            font-size: 2.5rem;
+            font-size: 2.75rem;
             font-weight: 700;
             margin-bottom: 1rem;
-            background: linear-gradient(45deg, #ffffff, #f0f0f0);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
+            color: #111827;
+        }
+
+        .maintenance-title-highlight {
+            color: #f00202ff;
         }
 
         /* Message */
         .maintenance-message {
-            font-size: 1.2rem;
+            font-size: 1.1rem;
             margin-bottom: 2rem;
             line-height: 1.6;
             opacity: 0.9;
         }
 
+        .maintenance-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.75rem 1.75rem;
+            border-radius: 999px;
+            background: #f00101ff;
+            color: #ffffff;
+            font-weight: 600;
+            text-decoration: none;
+            box-shadow: none;
+            margin-top: 1.5rem;
+            gap: 0.5rem;
+        }
+
+        .maintenance-button i {
+            font-size: 0.9rem;
+        }
+
+        .maintenance-button:hover {
+            background: #db2777;
+            color: #ffffff;
+        }
+
         /* Progress bar */
         .progress-container {
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 50px;
+            background: #e5e7eb;
+            border-radius: 999px;
             padding: 4px;
             margin-bottom: 2rem;
         }
 
         .progress-bar {
-            background: linear-gradient(90deg, #22c55e, #10b981);
+            background: linear-gradient(90deg, #3b82f6, #ec4899);
             height: 8px;
-            border-radius: 50px;
-            animation: progress 3s ease-in-out infinite;
-        }
-
-        @keyframes progress {
-            0% { width: 0%; }
-            50% { width: 70%; }
-            100% { width: 100%; }
+            border-radius: 999px;
+            width: 85%;
         }
 
         /* Countdown */
         .countdown {
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 16px;
-            padding: 1.5rem;
             margin-bottom: 2rem;
         }
 
@@ -254,10 +270,7 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
 
         /* Contact info */
         .contact-info {
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 16px;
-            padding: 1.5rem;
-            margin-bottom: 2rem;
+            margin-top: 2rem;
         }
 
         .contact-item {
@@ -274,12 +287,9 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
 
         /* Admin bypass */
         .admin-bypass {
-            background: rgba(239, 68, 68, 0.2);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            border-radius: 12px;
-            padding: 1rem;
             margin-top: 2rem;
             font-size: 0.9rem;
+            color: #b91c1c;
         }
 
         .admin-bypass a {
@@ -302,22 +312,20 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
         }
 
         .social-link {
-            width: 50px;
-            height: 50px;
-            background: rgba(255, 255, 255, 0.1);
+            width: 44px;
+            height: 44px;
+            background: #e5e7eb;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             text-decoration: none;
-            color: white;
-            font-size: 1.2rem;
-            transition: all 0.3s ease;
+            color: #1f2937;
+            font-size: 1.1rem;
         }
 
         .social-link:hover {
-            background: rgba(255, 255, 255, 0.2);
-            transform: translateY(-3px);
+            background: #d1d5db;
         }
 
         /* Responsive */
@@ -325,6 +333,29 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
             .maintenance-container {
                 padding: 2rem;
                 margin: 1rem;
+                text-align: center;
+            }
+            
+            .maintenance-layout {
+                flex-direction: column-reverse;
+                gap: 2rem;
+            }
+
+            .maintenance-content {
+                text-align: center;
+            }
+
+            .maintenance-illustration {
+                justify-content: center;
+            }
+            
+            .maintenance-image {
+                max-width: 70%;
+            }
+            
+            .maintenance-icon {
+                font-size: 3.5rem;
+                margin-bottom: 1.5rem;
             }
             
             .maintenance-title {
@@ -337,6 +368,50 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
             
             .countdown-timer {
                 font-size: 1.5rem;
+            }
+
+            .contact-item {
+                flex-direction: column;
+            }
+
+            .social-links {
+                flex-wrap: wrap;
+            }
+        }
+
+        @media (max-width: 480px) {
+            body {
+                align-items: flex-start;
+            }
+
+            .maintenance-container {
+                padding: 1.5rem 1.25rem 2.5rem;
+                margin: 0.5rem;
+            }
+
+            .maintenance-title {
+                font-size: 1.7rem;
+            }
+
+            .maintenance-message {
+                font-size: 0.95rem;
+            }
+
+            .countdown-title {
+                font-size: 0.9rem;
+            }
+
+            .countdown-timer {
+                font-size: 1.4rem;
+            }
+
+            .maintenance-button {
+                width: 100%;
+                max-width: 260px;
+            }
+
+            .maintenance-image {
+                max-width: 220px;
             }
         }
     </style>
@@ -355,67 +430,78 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
 
     <!-- Main container -->
     <div class="maintenance-container">
-        <!-- Maintenance icon -->
-        <div class="maintenance-icon">
-            <i class="fas fa-tools"></i>
-        </div>
-
-        <!-- Title -->
-        <h1 class="maintenance-title">
-            Under Maintenance
-        </h1>
-
-        <!-- Message -->
-        <div class="maintenance-message">
-            <?php echo htmlspecialchars($maintenance['maintenance_message']); ?>
-        </div>
-
-        <!-- Progress bar -->
-        <div class="progress-container">
-            <div class="progress-bar"></div>
-        </div>
-
-        <!-- Countdown timer -->
-        <?php if ($maintenance['end_time']): ?>
-            <div class="countdown">
-                <div class="countdown-title">
-                    <i class="fas fa-clock me-2"></i>
-                    Expected to be back in:
+        <div class="maintenance-layout">
+            <div class="maintenance-content">
+                <!-- Maintenance icon -->
+                <div class="maintenance-icon">
+                    <i class="fas fa-tools"></i>
                 </div>
-                <div class="countdown-timer" id="countdown">
-                    Calculating...
+
+                <!-- Title -->
+                <h1 class="maintenance-title">
+                    Website is under <span class="maintenance-title-highlight">MAINTENANCE</span>
+                </h1>
+
+                <!-- Message -->
+                <div class="maintenance-message">
+                    <?php echo htmlspecialchars($maintenance['maintenance_message']); ?>
+                </div>
+
+                <!-- Progress bar -->
+                <div class="progress-container">
+                    <div class="progress-bar"></div>
+                </div>
+
+                <!-- Countdown timer -->
+                <?php if ($maintenance['end_time']): ?>
+                    <div class="countdown">
+                        <div class="countdown-title">
+                            <i class="fas fa-clock me-2"></i>
+                            Expected to be back in:
+                        </div>
+                        <div class="countdown-timer" id="countdown">
+                            Calculating...
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <a href="https://t.me/cheriyemeya" class="maintenance-button">
+                    <span>Contact Support</span>
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+
+                <!-- Contact information -->
+                <div class="contact-info">
+                    <div class="contact-item">
+                        <i class="fas fa-envelope"></i>
+                        <span>support@netsabingo.et</span>
+                    </div>
+                    <div class="contact-item">
+                        <i class="fas fa-phone"></i>
+                        <span>+251 947 006 369</span>
+                    </div>
+                    <div class="contact-item">
+                        <i class="fas fa-globe"></i>
+                        <span>@cheriyemeya</span>
+                    </div>
                 </div>
             </div>
-        <?php endif; ?>
 
-        <!-- Contact information -->
-        <div class="contact-info">
-            <div class="contact-item">
-                <i class="fas fa-envelope"></i>
-                <span>support@netsabingo.com</span>
-            </div>
-            <div class="contact-item">
-                <i class="fas fa-phone"></i>
-                <span>+251 9XX XXX XXX</span>
-            </div>
-            <div class="contact-item">
-                <i class="fas fa-globe"></i>
-                <span>www.netsabingo.com</span>
+            <div class="maintenance-illustration">
+                <img src="assets/images/maint.svg" alt="Website is under maintenance illustration" class="maintenance-image">
             </div>
         </div>
 
         <!-- Social links -->
         <div class="social-links">
-            <a href="#" class="social-link" title="Facebook">
+            <a href="https://www.facebook.com/cherean123" class="social-link" title="Facebook">
                 <i class="fab fa-facebook-f"></i>
             </a>
-            <a href="#" class="social-link" title="Twitter">
-                <i class="fab fa-twitter"></i>
-            </a>
-            <a href="#" class="social-link" title="Instagram">
+        
+            <a href="https://www.instagram.com/chereandeveloper" class="social-link" title="Instagram">
                 <i class="fab fa-instagram"></i>
             </a>
-            <a href="#" class="social-link" title="Telegram">
+            <a href="https://t.me/cheriyemeya" class="social-link" title="Telegram">
                 <i class="fab fa-telegram"></i>
             </a>
         </div>
@@ -479,43 +565,6 @@ if (isUserAdmin() && isset($_SESSION['maintenance_bypass']) && $_SESSION['mainte
         setTimeout(() => {
             window.location.reload();
         }, 300000);
-
-        // Add some interactive effects
-        document.addEventListener('DOMContentLoaded', function() {
-            // Add ripple effect to social links
-            const socialLinks = document.querySelectorAll('.social-link');
-            socialLinks.forEach(link => {
-                link.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    // Create ripple effect
-                    const ripple = document.createElement('span');
-                    ripple.style.position = 'absolute';
-                    ripple.style.width = '100%';
-                    ripple.style.height = '100%';
-                    ripple.style.background = 'rgba(255, 255, 255, 0.3)';
-                    ripple.style.borderRadius = '50%';
-                    ripple.style.transform = 'scale(0)';
-                    ripple.style.animation = 'ripple 0.6s ease-out';
-                    this.appendChild(ripple);
-                    
-                    setTimeout(() => {
-                        ripple.remove();
-                    }, 600);
-                });
-            });
-        });
-
-        // Add ripple animation
-        const style = document.createElement('style');
-        style.textContent = `
-            @keyframes ripple {
-                to {
-                    transform: scale(2);
-                    opacity: 0;
-                }
-            }
-        `;
-        document.head.appendChild(style);
     </script>
 </body>
 </html>
